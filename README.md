@@ -177,7 +177,7 @@ This project is licensed under the MIT License - see LICENSE file for details.
 ## 👨‍💻 Author
 
 **Shravni kale**
-- GitHub: [@shravnikale2](https://github.com/shravnikale2)
+- GitHub: [@shravni2](https://github.com/shravni2)
 
 ## 📞 Support
 
