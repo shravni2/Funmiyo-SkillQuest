@@ -1,15 +1,61 @@
-# Funmiyo SkillQuest — merged source upgrade
+# Setup and hosting guide
 
-This is the full source tree merged into the uploaded mathgame.rar snapshot, not a patch-only package. Do not run apply_update.py again (it is retained for benchmark reference). Existing source filenames remain intact. Git metadata, database files, interpreter caches and the private backup directory are not distributed. Keep your existing S:\mathgame\.git and database files untouched.
+## Local development
 
-## Windows / VS Code
-1. Stop Flask. Back up the whole original folder privately (including its two database files). Extract this ZIP to a separate folder, e.g. Downloads\Funmiyo-SkillQuest-full. The ZIP root is the project root.
-2. In PowerShell, run `Set-Location S:\mathgame`, `git status`, `git remote -v`. Commit/stash existing source changes after checking for secrets and databases. If the origin is missing, add it: `git remote add origin https://github.com/shravni2/Funmiyo-SkillQuest.git`. If it is wrong, use `git remote set-url origin https://github.com/shravni2/Funmiyo-SkillQuest.git`. Run `git fetch origin` and check `git status -sb`. Resolve divergent history before copying; do not force-push. Create `git switch -c skillquest-research-upgrade` from your existing checked-out branch.
-3. Copy the extracted source over the original using `robocopy "$HOME\Downloads\Funmiyo-SkillQuest-full" "S:\mathgame" /E /XD .git .venv __pycache__ .skillquest_backup /XF *.db *.db-wal *.db-shm *.sqlite* .env`. Robocopy codes 0–7 are nonfatal; 8+ means failure. Never use /MIR.
-4. Use Python 3.12 if possible: `py -3.12 -m venv .venv`; `.\.venv\Scripts\python.exe -m pip install -r requirements.txt`. Install Node.js 18+ if absent.
-5. `.\.venv\Scripts\python.exe tests\test_components.py`; `.\.venv\Scripts\python.exe tests\test_integration.py --repo .`; `.\.venv\Scripts\python.exe research\run_benchmarks.py --repo . --out research\local_results`. Integration test uses a temporary database and demo accounts, not your existing data. Optional: install playwright and run `python -m playwright install chromium`, then `python tests/test_browser_mock.py`.
-6. `.\.venv\Scripts\python.exe app.py`; visit http://127.0.0.1:5000. Verify all four games, dashboards, session restart, mode change, accuracy and telemetry. Existing local SHA-256 passwords upgrade on successful login. Parents must be linked by a verified administrator using admin_tools.py; roll-number-only self-linking is disabled.
-7. Review `git status`, `git diff --stat`, `git diff`, and `git ls-files -- '*.db' '*.sqlite*' '.env'`. If private files appear, don't push; untrack them and review previous commits before publishing. Stage explicitly: `git add app.py analytics/engine.py static/js/adaptive_engine.js templates/games Procfile .gitignore README.md START_HERE.md CHANGELOG_RESEARCH.md admin_tools.py apply_update.py tests research paper`. Review `git diff --cached --stat` and `git diff --cached --name-only`. Commit and push the upgrade branch, then open a pull request to main. Do not force push. Existing temporary diagnostic files remain in the source tree but need not be staged.
+From the project directory in PowerShell:
 
-## Research and security
-`paper/main.tex`, `paper/figures/`, and `paper/main.pdf` contain the revised IEEE manuscript. Author order is proposed, not confirmed by coauthors. All reported evaluation inputs are synthetic; no real student experiment or device benchmark was performed. `research/results` contains component benchmark outputs, including actual installed engine results. Full Flask integration still needs local execution because Flask/Werkzeug installation was blocked in the review environment. Browser smoke tests used mocked fetch responses, not a live backend. Original SQLite is retained; PostgreSQL migration and public deployment require separate work. Keep demo data local. For production, rotate old demo credentials, use a fresh protected database, persistent SECRET_KEY, SKILLQUEST_HTTPS=1 behind HTTPS and verified school onboarding. Do not publish live child records. Further CSRF, XSS, rate-limiting, authorization, telemetry integrity and privacy review is necessary before public use.
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe tests\test_components.py
+.\.venv\Scripts\python.exe tests\test_integration.py --repo .
+.\.venv\Scripts\python.exe app.py
+```
+
+Visit http://127.0.0.1:5000. If a database already exists, keep it and back it up before making schema changes. Do not delete it to troubleshoot errors. Default accounts are for local development only.
+
+## PythonAnywhere demonstration deployment
+
+In a Bash console on the host, clone the repository and create a Python 3.12 virtual environment (if supported by the account's system image):
+
+```bash
+cd ~
+git clone https://github.com/shravni2/Funmiyo-SkillQuest.git
+cd Funmiyo-SkillQuest
+mkvirtualenv --python=python3.12 skillquest
+pip install -r requirements.txt
+mkdir -p ~/.skillquest
+chmod 700 ~/.skillquest
+# Only generate a new key if one does not already exist.
+if [ ! -f ~/.skillquest/secret_key ]; then
+  (umask 077; python -c 'import secrets; print(secrets.token_hex(32))' > ~/.skillquest/secret_key)
+fi
+export SECRET_KEY="$(cat ~/.skillquest/secret_key)"
+export SKILLQUEST_HTTPS=1
+export SKILLQUEST_DB_PATH="$HOME/.skillquest/skillquest.db"
+python -c 'from app import init_db; init_db()'
+python admin_tools.py --repo . --db "$SKILLQUEST_DB_PATH" create-admin --username skillquestadmin --name 'SkillQuest Administrator'
+```
+
+Create the web app using Manual configuration, with the same Python version as the virtual environment. Set the source/working directory to `/home/YOUR_USERNAME/Funmiyo-SkillQuest` and the virtualenv to `/home/YOUR_USERNAME/.virtualenvs/skillquest`.
+
+Configure the WSGI file:
+
+```python
+import os
+import sys
+from pathlib import Path
+
+home = Path.home()
+project = home / 'Funmiyo-SkillQuest'
+private = home / '.skillquest'
+os.environ['SECRET_KEY'] = (private / 'secret_key').read_text().strip()
+os.environ['SKILLQUEST_HTTPS'] = '1'
+os.environ['SKILLQUEST_DB_PATH'] = str(private / 'skillquest.db')
+sys.path.insert(0, str(project))
+from app import app as application
+```
+
+Map `/static/` to `/home/YOUR_USERNAME/Funmiyo-SkillQuest/static` in the Web settings. Enable Force HTTPS and reload the application. Use fictional accounts for demonstration. Verify sign-in, all games, progress saving, dashboard permissions and persistence after reload. For updates, pull the latest main branch in the host's console and reload the app.
+
+Free hosting quotas and available Python versions may change. A public demonstration is not a production deployment. Review dependencies, authentication, authorization, CSRF, XSS, rate limiting and child-data privacy before any wider rollout. Keep secrets and databases private; never put them in the repository. Back up the persistent database securely.

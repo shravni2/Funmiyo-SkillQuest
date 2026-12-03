@@ -36,3 +36,10 @@ paper/*.fls
 paper/*.fdb_latexmk
 *.rar
 *.zip
+
+# Private academic material
+/paper/
+/research/
+/apply_update.py
+/CHANGELOG_RESEARCH.md
+/SkillQuest-Research/

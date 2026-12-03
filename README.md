@@ -1,195 +1,115 @@
-# Funmiyo SkillQuest 🎮📚
+# Funmiyo SkillQuest
 
-An interactive, adaptive mathematics learning platform for elementary students (K-Grade 5) featuring engaging games, progress tracking, and personalized learning paths.
+**Play. Practice. Progress.**
 
-## 📋 Features
+Funmiyo SkillQuest is a browser-based mathematics learning platform for children from Kindergarten through Grade 5. It combines four interactive games with personalized difficulty, individual progress tracking and dedicated tools for teachers, parents and school administrators.
 
-- **Grade-Specific Learning**: Customized math problems for KG through Grade 5
-- **Multiple Game Modes**:
-  - 🚀 **Math Blaster** - Timed arcade-style challenges
-  - 🎯 **Math Sprint** - Quick-fire problem sets
-  - 💣 **Bubble Shooter** - Bubble-popping math puzzles
-  - ⚔️ **Boss Battle** - Epic math duels
-  
-- **Role-Based Access**:
-  - **Students**: Interactive games with personalized dashboards
-  - **Teachers**: Monitor student progress and assign content
-  - **Parents**: Track child's learning metrics
-  - **Admins**: System management and school configuration
+## Games
 
-- **Adaptive Learning Engine**: Adjusts difficulty based on performance
-- **Real-Time Analytics**: Track progress, scores, and learning patterns
-- **Multi-School Support**: Support for different schools with custom configurations
+| Game | How to play |
+| --- | --- |
+| Bubble Math Shooter | Aim and match number bubbles to make the target using arithmetic. |
+| Math Blaster | Solve equations and fire at incoming enemies. |
+| Math Sprint | Answer 20 questions to accelerate your racing car. |
+| Boss Battle | Combine number tiles and use correct arithmetic to attack bosses. |
 
-## 🛠️ Tech Stack
+Choose **Smart (adaptive), Easy, Medium or Hard** before starting any game. Smart mode adjusts the challenge according to recent correctness and response time; the other modes use fixed difficulty settings. Available arithmetic operations are limited by grade.
 
-- **Backend**: Python Flask
-- **Database**: SQLite3
-- **Frontend**: HTML5, CSS3, JavaScript
-- **Analytics**: Custom analytics engine
+## Platform features
 
-## 📦 Installation
+- Game-first student hub, replay controls, stars and personal progress.
+- Responsive Canvas gameplay, touch controls, keyboard shortcuts where applicable, and visible save feedback.
+- Student performance dashboards with accuracy, response-time and skill trends.
+- Teacher tools for monitoring learners and viewing performance groups.
+- Parent access to linked children's progress.
+- Administrator tools for school, account and curriculum configuration.
+- Role-based authorization, salted password hashing and SQLite persistence.
 
-### Prerequisites
-- Python 3.7+
-- pip (Python package manager)
+### Default curriculum
 
-### Setup
+| Grade | Operations | Base maximum | Base time |
+| --- | --- | ---: | ---: |
+| KG | + | 5 | 120 s |
+| Grade 1 | + | 10 | 100 s |
+| Grade 2 | +, − | 20 | 90 s |
+| Grade 3 | +, − | 50 | 80 s |
+| Grade 4 | +, −, × | 99 | 70 s |
+| Grade 5 | +, −, ×, ÷ | 100 | 60 s |
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/shravnikale2/Funmiyo-SkillQuest.git
-   cd Funmiyo-SkillQuest
-   ```
+These are default curriculum settings; school configuration and game-specific difficulty can change gameplay parameters.
 
-2. **Create a virtual environment** (optional but recommended)
-   ```bash
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   ```
+## Technology
 
-3. **Install dependencies**
-   ```bash
-   pip install -r requirements.txt
-   ```
+Python / Flask · SQLite · HTML5 Canvas · JavaScript · CSS · Chart.js
 
-4. **Initialize the database**
-   ```bash
-   python app.py
-   ```
-   The database will be created automatically on first run.
+The browser handles game rendering and live difficulty adjustments. Flask manages authenticated sessions and application APIs, while the analytics module summarizes stored gameplay for role-specific dashboards.
 
-5. **Run the application**
-   ```bash
-   python app.py
-   ```
-   Visit: `http://localhost:5000`
+## Getting started
 
-## 🎓 Grade Configuration
+Python 3.12 is recommended. Node.js is required for JavaScript component checks, not for ordinary gameplay.
 
-The platform supports customized difficulty levels for each grade:
-
-| Grade | Operations | Max Number | Time Limit | Focus |
-|-------|-----------|-----------|-----------|-------|
-| KG | + | 5 | 120s | Counting & basics |
-| Grade 1 | + | 10 | 100s | Addition to 10 |
-| Grade 2 | +, - | 20 | 90s | Addition & subtraction |
-| Grade 3 | +, - | 50 | 80s | Larger numbers |
-| Grade 4 | +, -, × | 99 | 70s | Times tables |
-| Grade 5 | +, -, ×, ÷ | 100 | 60s | All operations |
-
-## 👥 User Roles
-
-- **Admin**: Full system control, school management
-- **Teacher**: Create assignments, monitor student performance
-- **Parent**: View child's progress and analytics
-- **Student**: Play games, earn scores, build skills
-
-## 📊 Project Structure
-
-```
-├── app.py                    # Main Flask application
-├── requirements.txt          # Python dependencies
-├── analytics/
-│   ├── __init__.py
-│   └── engine.py            # Analytics engine
-├── database/
-│   └── schema.sql           # Database schema
-├── static/
-│   ├── css/
-│   │   └── global.css       # Styling
-│   └── js/
-│       └── adaptive_engine.js # Game logic
-└── templates/
-    ├── login.html           # Authentication
-    ├── hub.html             # Main hub
-    ├── admin/               # Admin dashboards
-    ├── games/               # Game interfaces
-    ├── student/             # Student dashboards
-    ├── teacher/             # Teacher dashboards
-    └── parent/              # Parent dashboards
-```
-
-## 🚀 Deployment
-
-### Heroku
 ```bash
-heroku login
-heroku create your-app-name
-git push heroku main
-heroku open
+git clone https://github.com/shravni2/Funmiyo-SkillQuest.git
+cd Funmiyo-SkillQuest
 ```
 
-### Render.com
-1. Connect GitHub repository to Render
-2. Set build command: `pip install -r requirements.txt`
-3. Set start command: `python app.py`
-4. Deploy
+**Windows (PowerShell)**
 
-### PythonAnywhere
-1. Upload code to PythonAnywhere
-2. Configure web app with Flask settings
-3. Reload app
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
+```
 
-## 📝 Default Login Credentials
+**Linux / macOS**
 
-After first run, create admin account through the registration interface or check database initialization logs.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
 
-## 🔐 Security Notes
+Open <http://127.0.0.1:5000>. A fresh local development database is initialized automatically. For a local demonstration only, the seeded student account is `skq001` (password `fun123`). Never expose the seeded development accounts or database on a public server.
 
-- Change the `SECRET_KEY` in production
-- Use environment variables for sensitive data
-- Enable HTTPS on deployed instances
-- Regularly update dependencies
+## Project layout
 
-## 🐛 Troubleshooting
+```text
+app.py                       Flask application and API routes
+admin_tools.py               Offline administrator utilities
+analytics/engine.py          Student analytics and recommendations
+database/schema.sql          SQLite schema
+static/css/global.css        Shared interface styling
+static/js/adaptive_engine.js Shared adaptive difficulty controller
+templates/                   Login, game hub, games and dashboards
+tests/                       Application and browser checks
+Procfile                     WSGI startup command
+requirements.txt             Python dependencies
+```
 
-**Database errors?**
-- Delete `database/skillquest.db` and restart to reinitialize
+## Testing
 
-**Port already in use?**
-- Change port: `python app.py --port 5001`
+From the project root, using the virtual environment's Python:
 
-**Import errors?**
-- Ensure all dependencies are installed: `pip install -r requirements.txt`
+```bash
+python tests/test_components.py
+python tests/test_integration.py --repo .
+```
 
-## 📖 Usage
+Optional browser smoke checks (mocked API responses):
 
-1. **Register** as a student, teacher, or parent
-2. **Select grade level** (KG-Grade 5)
-3. **Choose a game** and start learning!
-4. **Track progress** through personalized dashboards
-5. **Compete** in timed challenges
+```bash
+pip install playwright
+python -m playwright install chromium
+python tests/test_browser_mock.py
+```
 
-## 🤝 Contributing
+## Hosting
 
-Contributions are welcome! Please:
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Submit a pull request
+Use a WSGI host with persistent storage for SQLite, such as PythonAnywhere for a small demonstration. Set `SECRET_KEY` to a strong persistent secret, `SKILLQUEST_HTTPS=1` behind HTTPS, and `SKILLQUEST_DB_PATH` to a private persistent database path. Initialize a fresh database using `from app import init_db; init_db()` before serving traffic, then create an administrator with `admin_tools.py`. See [START_HERE.md](START_HERE.md) for setup and deployment details.
 
-## 📄 License
+Do not deploy real student records or use this as a production school service before a security, dependency and privacy review. Keep database files, credentials and private backups out of Git.
 
-This project is licensed under the MIT License - see LICENSE file for details.
+## Developer
 
-## 👨‍💻 Author
-
-**Shravni kale**
-- GitHub: [@shravni2](https://github.com/shravni2)
-
-## 📞 Support
-
-For issues, questions, or suggestions:
-- Open an issue on GitHub
-- Email: Shravnikale7@gmail.com
----
-
-**Happy Learning! 🎓✨**
-
-*Funmiyo SkillQuest - Making Math Fun & Interactive*
-
-
-## Research upgrade
-See [START_HERE.md](START_HERE.md) for installation, testing and safe Git update instructions, and [CHANGELOG_RESEARCH.md](CHANGELOG_RESEARCH.md) for changes and limitations. The IEEE manuscript and reproducible synthetic benchmark are in `paper/` and `research/`. Public deployment requires additional security and privacy validation.
+Developed by [Shravni Kale](https://github.com/shravni2).
