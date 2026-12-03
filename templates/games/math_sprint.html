@@ -77,12 +77,7 @@ body{background:#0d1a0d;overflow:hidden;font-family:'Nunito',sans-serif;}
   </div>
   <div style="width:60px"></div>
 </div>
-<div class="mode-bar">
-  <div class="mode-pill easy active" onclick="pickMode('easy')">😊 Easy</div>
-  <div class="mode-pill medium"      onclick="pickMode('medium')">🌟 Medium</div>
-  <div class="mode-pill hard"        onclick="pickMode('hard')">🔥 Hard</div>
-  <div class="mode-pill adaptive"    onclick="pickMode('adaptive')">🤖 AI</div>
-</div>
+<div class="sq-game-mode"><span id="sqModeLabel">Choose mode</span><button type="button" onclick="skillquestChangeMode()">Change</button></div>
 <div class="streak-display" id="streakDisplay"></div>
 <div class="eq-panel">
   <div class="timer-bar-wrap"><div class="timer-bar" id="timerBar" style="width:100%"></div></div>
@@ -106,6 +101,7 @@ body{background:#0d1a0d;overflow:hidden;font-family:'Nunito',sans-serif;}
       <button class="result-btn primary" onclick="restartGame()">Race Again! 🏎️</button>
       <button class="result-btn secondary" onclick="window.location.href='/student/hub'">🏠 Home</button>
     </div>
+    <button class="sq-result-extra" type="button" onclick="location.href=location.pathname">Choose another difficulty</button>
   </div>
 </div>
 <script>
@@ -126,9 +122,9 @@ let currentQ=null;
 const ai=new AdaptiveEngine('sprint');
 ai.onLevelChange=(s,reason,fb)=>{applySettings(s);updateAdaptiveHUD(s);if(fb)showAdaptFeedback(fb);};
 
-function buildCfg(s){return{operators:s.operators||['+'],numMin:s.numMin||1,numMax:Math.max(s.numMax||10,5),qTime:Math.max(4,Math.round((s.timeLimit||100)/12)),speedMult:s.speedMultiplier||.6,scoreMultiplier:s.scoreMultiplier||1};}
+function buildCfg(s){return{operators:s.operators||['+'],numMin:s.numMin||1,numMax:Math.max(s.numMax||5,1),qTime:Math.max(4,Math.round((s.timeLimit||100)/12)),speedMult:s.speedMultiplier||.6,scoreMultiplier:s.scoreMultiplier||1};}
 function applySettings(s){cfg=buildCfg(s);}
-function pickMode(m){currentMode=m;ai.mode=m;document.querySelectorAll('.mode-pill').forEach(el=>el.classList.toggle('active',el.classList.contains(m)));const s=m==='adaptive'?ai.getCurrentSettings():ai.getFixedSettings(m);applySettings(s);updateAdaptiveHUD(s);}
+function pickMode(m){if(gameActive)return;currentMode=m;ai.setMode(m);document.querySelectorAll('.mode-pill').forEach(el=>el.classList.toggle('active',el.classList.contains(m)));const s=m==='adaptive'?ai.getCurrentSettings():ai.getFixedSettings(m);applySettings(s);updateAdaptiveHUD(s);}
 
 // Kid-friendly car colors and names
 const CAR_DEFS=[{name:'RED',color:'#ff6b6b',emoji:'🚗'},{name:'BLUE',color:'#4ecdc4',emoji:'🚙'},{name:'YELLOW',color:'#ffd700',emoji:'🚕'},{name:'PURPLE',color:'#a855f7',emoji:'🚓'}];
@@ -140,18 +136,18 @@ function makeQuestion(){
   const ops=cfg.operators||['+'],op=ops[Math.floor(Math.random()*ops.length)];
   let a=randInt(cfg.numMin||1,cfg.numMax||10),b=randInt(cfg.numMin||1,cfg.numMax||10),answer;
   if(op==='-'&&a<b){const t=a;a=b;b=t;}
-  if(op==='÷'){b=randInt(1,5);a=b*randInt(1,Math.min(cfg.numMax||10,8));if(a>80)a=b*randInt(1,4);}
+  if(op==='÷'){const cap=cfg.numMax||5;b=randInt(1,Math.min(5,cap));a=b*randInt(1,Math.max(1,Math.floor(cap/b)));}
   switch(op){case'+':answer=a+b;break;case'-':answer=a-b;break;case'×':answer=a*b;break;case'÷':answer=a/b;break;default:answer=a+b;}
   const opts=new Set([answer]);
   const deltas=[-3,-2,-1,1,2,3,4,-4];shuffle(deltas);
   for(const d of deltas){if(opts.size>=4)break;const w=answer+d;if(w>=0&&w!==answer)opts.add(w);}
-  while(opts.size<4)opts.add(answer+randInt(5,10)*(Math.random()<.5?1:-1));
+  while(opts.size<4)opts.add(answer+randInt(5,10));
   return{a,b,op,answer,options:shuffle([...opts]).slice(0,4),opStr:{'+':'+','-':'−','×':'×','÷':'÷'}[op]||op};
 }
 
 function nextQuestion(){
   if(!gameActive)return;
-  if(round>=TOTAL_ROUNDS){endGame('finish');return;}
+  if(round>=TOTAL_ROUNDS){endGame(cars.every(c=>c.progress<=playerProgress)?'won':'finish');return;}
   round++;currentQ=makeQuestion();questionActive=true;
   const qTime=cfg.qTime||8;
   document.getElementById('eqQuestion').textContent=`${currentQ.a} ${currentQ.opStr} ${currentQ.b} = ? 🤔`;
@@ -162,7 +158,7 @@ function nextQuestion(){
 function renderChoices(){
   const bar=document.getElementById('choiceBtns');bar.innerHTML='';
   const palettes=[{border:'#4ecdc4',bg:'rgba(78,205,196,.15)',c:'#4ecdc4'},{border:'#ff4db8',bg:'rgba(255,77,184,.15)',c:'#ff4db8'},{border:'#ffd700',bg:'rgba(255,215,0,.15)',c:'#ffd700'},{border:'#a855f7',bg:'rgba(168,85,247,.15)',c:'#a855f7'}];
-  currentQ.options.forEach((val,i)=>{const btn=document.createElement('button');btn.className='choice-btn';btn.textContent=val;const p=palettes[i%palettes.length];btn.style.cssText=`border-color:${p.border};background:${p.bg};color:${p.c};box-shadow:0 4px 16px ${p.bg};`;btn.addEventListener('click',()=>handleAnswer(val,btn));bar.appendChild(btn);});
+  currentQ.options.forEach((val,i)=>{const btn=document.createElement('button');btn.className='choice-btn';btn.textContent=val;btn.setAttribute('aria-label',`Answer ${i+1}: ${val}`);const p=palettes[i%palettes.length];btn.style.cssText=`border-color:${p.border};background:${p.bg};color:${p.c};box-shadow:0 4px 16px ${p.bg};`;btn.addEventListener('click',()=>handleAnswer(val,btn));bar.appendChild(btn);});
 }
 
 let qTimerEnd=0;
@@ -172,7 +168,7 @@ function startQTimer(secs){
   qTimerRAF=requestAnimationFrame(tick);
 }
 
-function timeOut(){if(!questionActive)return;questionActive=false;totalQ++;streak=0;document.getElementById('streakDisplay').textContent='';showFb('⏰ Too slow!','#ff6b35');ai.record(false,cfg.qTime||8);playerProgress=Math.max(0,playerProgress-.015);updateHUD();setTimeout(nextQuestion,900);}
+function timeOut(){if(!questionActive)return;questionActive=false;totalQ++;streak=0;document.getElementById('streakDisplay').textContent='';showFb('Time for the next try!','#ffd700');const rt=(Date.now()-lastQTime)/1000;ai.record(false,rt);logAction({action_type:'timeout',success:false,operator_used:currentQ.op,operand1:currentQ.a,operand2:currentQ.b,target_value:currentQ.answer,reaction_time:rt});playerProgress=Math.max(0,playerProgress-.015);updateHUD();setTimeout(nextQuestion,900);}
 
 function handleAnswer(val,btn){
   if(!questionActive||!gameActive)return;questionActive=false;cancelAnimationFrame(qTimerRAF);totalQ++;
@@ -187,7 +183,7 @@ function handleAnswer(val,btn){
     showFb(streak>=5?'🔥 SUPER!':streak>=3?'⚡ '+streak+' in a row!':'✅ Correct!','#00e676');
     showScorePop(pts);if(streak>=2)document.getElementById('streakDisplay').textContent=`🔥 ×${streak} streak!`;
     logAction({action_type:'answer',success:true,operator_used:currentQ.op,operand1:currentQ.a,operand2:currentQ.b,target_value:currentQ.answer,result_value:val,reaction_time:rt,score_delta:pts,combo_count:streak});
-  }else{streak=0;btn.classList.add('wrong');document.getElementById('streakDisplay').textContent='';playerProgress=Math.max(0,playerProgress-.02);showFb('❌ Oops!','#ff6b35');logAction({action_type:'answer',success:false,operator_used:currentQ.op,target_value:currentQ.answer,result_value:val,reaction_time:rt});}
+  }else{streak=0;btn.classList.add('wrong');document.getElementById('streakDisplay').textContent='';playerProgress=Math.max(0,playerProgress-.02);showFb('Try again! Answer: '+currentQ.answer,'#ffd700');logAction({action_type:'answer',success:false,operator_used:currentQ.op,target_value:currentQ.answer,result_value:val,reaction_time:rt});}
   updateHUD();setTimeout(()=>{btn.classList.remove('correct','wrong');nextQuestion();},500);
 }
 function updateHUD(){document.getElementById('hudScore').textContent=score.toLocaleString();document.getElementById('hudStreak').textContent=streak;document.getElementById('hudAcc').textContent=totalQ>0?Math.round(correctQ/totalQ*100)+'%':'—';}
@@ -199,7 +195,7 @@ let roadScroll=0;
 function drawBg(){ctx.fillStyle='#0d1a0d';ctx.fillRect(0,0,W,H);for(const s of stars){s.y+=s.spd;if(s.y>H){s.y=0;s.x=Math.random()*W;}ctx.globalAlpha=s.a;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(s.x,s.y,s.sz,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;}
 
 function drawTrack(){
-  const lanes=5,laneH=Math.floor(H*.52/lanes),trackTop=Math.floor(H*.14);
+  const lanes=5,trackTop=Math.max(150,Math.floor(H*.18)),laneH=Math.max(24,Math.floor((H-trackTop-(W<620?190:155))/lanes));
   roadScroll=(roadScroll+2.5*(cfg.speedMult||.7))%70;
   // Road bg
   const rg=ctx.createLinearGradient(0,trackTop,0,trackTop+laneH*lanes);rg.addColorStop(0,'rgba(20,40,20,.96)');rg.addColorStop(1,'rgba(10,25,10,.96)');ctx.fillStyle=rg;ctx.fillRect(0,trackTop,W,laneH*lanes);
@@ -230,25 +226,25 @@ function drawCar(cx,cy,color,emoji,name,isPlayer,boost){
 }
 
 function drawProgress(progress,trackTop,fx){
-  const bx=W/2-200,by=trackTop-36,bw=400,bh=14;
+  const bw=Math.min(400,W-36),bx=(W-bw)/2,by=trackTop-18,bh=10;
   ctx.fillStyle='rgba(13,26,13,.8)';ctx.fillRect(bx,by,bw,bh);ctx.strokeStyle='rgba(0,230,118,.2)';ctx.lineWidth=1;ctx.strokeRect(bx,by,bw,bh);
   ctx.fillStyle='#00e676';ctx.beginPath();ctx.arc(bx+progress*bw,by+bh/2,5,0,Math.PI*2);ctx.fill();
   cars.forEach(c=>{ctx.fillStyle=c.color;ctx.beginPath();ctx.arc(bx+c.progress*bw,by+bh/2,3,0,Math.PI*2);ctx.fill();});
 }
 
 function gameLoop(){
+  if(!gameActive)return;
   frameCount++;drawBg();
   const{laneH,trackTop,finishX}=drawTrack();
   drawProgress(playerProgress,trackTop,finishX);
   // AI cars
-  cars.forEach((c,i)=>{c.progress=Math.min(1,c.progress+c.speed*.016*(cfg.speedMult||.7)+(Math.sin(frameCount*.02+c.wobble)*.003));c.wobble+=.04;if(c.boost>0)c.boost--;const cx=carX(c.progress,finishX),cy=trackTop+(i+1)*laneH-laneH/2;drawCar(cx,cy,c.color,c.emoji,c.name,false,c.boost);});
+  cars.forEach((c,i)=>{c.progress=Math.min(1,c.progress+c.speed*.016*(cfg.speedMult||.7)+(Math.sin(frameCount*.02+c.wobble)*.003));c.wobble+=.04;if(c.boost>0)c.boost--;const cx=carX(c.progress,finishX),cy=trackTop+(i+1.5)*laneH;drawCar(cx,cy,c.color,c.emoji,c.name,false,c.boost);});
   // Player passive drift
   if(gameActive)playerProgress=Math.min(1,playerProgress+.002*.016*(cfg.speedMult||.7));
-  const py=trackTop+.5*laneH-laneH/2,px=carX(playerProgress,finishX);
+  const py=trackTop+.5*laneH,px=carX(playerProgress,finishX);
   drawCar(px,py,'#00e676','🌟','YOU',true,0);
   // Check finish
-  if(gameActive&&playerProgress>=1){endGame('won');return;}
-  if(gameActive&&cars.some(c=>c.progress>=1)&&playerProgress<1){endGame('lost');return;}
+  // Complete the full question set even if a car reaches the finish early.
   requestAnimationFrame(gameLoop);
 }
 
@@ -257,31 +253,42 @@ async function endGame(reason){
   document.getElementById('eqQuestion').textContent='';document.getElementById('choiceBtns').innerHTML='';
   const timeTaken=Math.round((Date.now()-sessionStart)/1000),acc=totalQ>0?Math.round(correctQ/totalQ*100):0;
   const pos=reason==='won'?1:cars.filter(c=>c.progress>playerProgress).length+1;
-  const stars=pos===1?3:pos<=2?2:pos<=3?1:0;
-  try{await fetch('/api/session/end',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,score,difficulty:currentMode,level:round,time_taken:timeTaken,total_attempts:totalQ,correct_attempts:correctQ,combo_max:bestStreak,operators_used:operatorCounts})});}catch(e){}
+  const stars=(totalQ>0&&correctQ/totalQ>=.85)?3:(totalQ>0&&correctQ/totalQ>=.65)?2:(totalQ>0&&correctQ/totalQ>=.35)?1:0;
+  await skillquestPending; await skillquestSaveResult({session_id:sessionId,score,difficulty:currentMode,level:round,time_taken:timeTaken,total_attempts:totalQ,correct_attempts:correctQ,combo_max:bestStreak,operators_used:operatorCounts});
   const posStr=['','1st 🥇','2nd 🥈','3rd 🥉','4th','5th'][pos]||`${pos}th`;
   document.getElementById('rEmoji').textContent=reason==='won'?'🏆':'🏁';
   document.getElementById('rTitle').textContent=reason==='won'?'You Won! 🎉':`You came ${posStr}!`;
   document.getElementById('rTitle').style.color=reason==='won'?'#00e676':'#ffd700';
   document.getElementById('rSub').textContent=reason==='won'?`First place! Score: ${score.toLocaleString()}`:`Position ${posStr}. Score: ${score.toLocaleString()}`;
-  document.getElementById('rStars').textContent=['','⭐','⭐⭐','⭐⭐⭐'][stars]||'⭐';
+  document.getElementById('rStars').textContent=['☆','⭐','⭐⭐','⭐⭐⭐'][stars];
   document.getElementById('rScore').textContent=score.toLocaleString();document.getElementById('rAcc').textContent=acc+'%';document.getElementById('rStreak').textContent='×'+bestStreak;document.getElementById('rPos').textContent=posStr;
   document.getElementById('resultOverlay').classList.add('show');
 }
 
-function restartGame(){document.getElementById('resultOverlay').classList.remove('show');score=0;round=0;streak=0;bestStreak=0;totalQ=0;correctQ=0;fastestRT=999;playerProgress=0;operatorCounts={};document.getElementById('streakDisplay').textContent='';gameActive=true;sessionStart=Date.now();initCars();updateHUD();nextQuestion();}
-async function logAction(d){if(!sessionId)return;try{await fetch('/api/log/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,level:round,difficulty:currentMode,...d})});}catch(e){}}
+function restartGame(){skillquestReplay();}
+let skillquestPending = Promise.resolve();
+function logAction(d) {
+  if (!sessionId) return skillquestPending;
+  const payload = JSON.stringify({session_id:sessionId,level:round,difficulty:currentMode,...d});
+  skillquestPending = skillquestPending.then(async()=>{
+    const r=await fetch('/api/log/action',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    if(!r.ok)throw new Error('Action log rejected: '+r.status);
+  }).catch(e=>{skillquestLogFailed=true;console.error(e);});
+  return skillquestPending;
+}
 function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
 const sty=document.createElement('style');sty.textContent=`@keyframes scorePop{0%{opacity:1;transform:translateX(-50%) translateY(0)}100%{opacity:0;transform:translateX(-50%) translateY(-65px)}}`;document.head.appendChild(sty);
 
 async function init(){
-  createAdaptiveHUD('adaptHUDContainer');gradeConfig=await ai.loadGradeConfig();await ai.loadProfile();const s=ai.getFixedSettings(currentMode);applySettings(s);
-  try{const r=await fetch('/api/session/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game_type:'sprint',difficulty:currentMode,level:1})});const d=await r.json();sessionId=d.session_id;}catch(e){}
+  createAdaptiveHUD('adaptHUDContainer');gradeConfig=await ai.loadGradeConfig();await ai.loadProfile();
+  const start=await skillquestChooseAndStart(ai,gradeConfig,1);currentMode=start.mode;sessionId=start.sessionId;gradeConfig=ai.serverProfile;applySettings(start.settings);
   initCars();initStars();updateHUD();gameActive=true;sessionStart=Date.now();requestAnimationFrame(gameLoop);setTimeout(nextQuestion,1200);
 }
+skillquestAnswerKeys('.choice-btn',()=>gameActive&&questionActive);
 window.addEventListener('load',init);
+document.querySelector('.hud-back')?.addEventListener('click',e=>{if(gameActive&&!confirm('Leave this round? Unfinished rounds do not count towards your progress.'))e.preventDefault();});
 </script>
 </body>
 </html>

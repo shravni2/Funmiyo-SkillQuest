@@ -1,4 +1,4 @@
-﻿import sqlite3
+import sqlite3
 import json
 import math
 from datetime import datetime
@@ -26,10 +26,11 @@ class AnalyticsEngine:
             return
 
         # Get action logs
-        c.execute('''SELECT * FROM action_logs WHERE student_id=? ORDER BY timestamp DESC''',
+        c.execute('''SELECT a.*,g.game_type,g.grade FROM action_logs a JOIN game_sessions g ON a.session_id=g.id WHERE a.student_id=? AND g.student_id=a.student_id AND g.ended_at IS NOT NULL ORDER BY a.timestamp DESC,a.id DESC''',
                   (student_id,))
         actions = [dict(r) for r in c.fetchall()]
-
+        if not actions:
+            conn.close(); return
         # Calculate metrics
         accuracy_score = self._calc_accuracy(sessions, actions)
         speed_score = self._calc_speed(actions)
@@ -42,7 +43,7 @@ class AnalyticsEngine:
             'accuracy': round(accuracy_score, 2),
             'speed': round(speed_score, 2),
             'consistency': round(consistency_score, 2),
-            'sessions_count': len(sessions)
+            'sessions_count': len(sessions), 'algorithm_version': '2026-12-v2', 'action_count': len(actions)
         }
 
         # Upsert analysis
@@ -72,14 +73,20 @@ class AnalyticsEngine:
         return (correct / len(recent)) * 100
 
     def _calc_speed(self, actions):
-        rts = [a['reaction_time'] for a in actions if a['reaction_time'] and a['reaction_time'] > 0]
-        if not rts:
-            return 50.0
-        avg_rt = sum(rts) / len(rts)
-        # Normalize: <1s = 100, >10s = 0
-        score = max(0, min(100, (10 - avg_rt) / 9 * 100))
-        return score
-
+        # Normalize by predeclared game/grade budgets, not raw game latency.
+        # Missing or implausible times do not count as fast answers.
+        budgets = {'bubble': 12, 'blaster': 8, 'sprint': 8, 'boss': 15}
+        grade_times = {'KG':120, 'Grade 1':100, 'Grade 2':90, 'Grade 3':80, 'Grade 4':70, 'Grade 5':60}
+        groups = {}
+        for a in actions[:100]:
+            rt = a.get('reaction_time')
+            if not isinstance(rt, (int,float)) or not math.isfinite(rt) or not 0 < rt < 60:
+                continue
+            game = a.get('game_type', 'unknown')
+            budget = budgets.get(game, 10) * max(.5, min(2, grade_times.get(a.get('grade'),90)/90))
+            score = max(0, min(100, 100*(1.5-rt/budget)/1.25))
+            groups.setdefault(game, []).append(score)
+        return sum(sum(v)/len(v) for v in groups.values())/len(groups) if groups else 50.0
     def _calc_consistency(self, sessions):
         if len(sessions) < 2:
             return 50.0
@@ -96,15 +103,17 @@ class AnalyticsEngine:
     def _calc_operator_stats(self, actions):
         op_stats = {}
         for action in actions:
-            op = action.get('operator_used')
-            if not op:
-                continue
-            if op not in op_stats:
-                op_stats[op] = {'total': 0, 'correct': 0}
-            op_stats[op]['total'] += 1
-            if action['success']:
-                op_stats[op]['correct'] += 1
-
+            ops = [action.get('operator_used')]
+            try:
+                meta = json.loads(action.get('extra_data') or '{}')
+                if action.get('action_type') == 'pop' and isinstance(meta.get('operators'),list):
+                    ops = meta['operators']
+            except (ValueError,TypeError,AttributeError):
+                pass
+            for op in dict.fromkeys(o for o in ops if isinstance(o,str) and o in ('+','-','×','÷','*','/')):
+                op_stats.setdefault(op, {'total':0,'correct':0})
+                op_stats[op]['total'] += 1
+                if action['success']: op_stats[op]['correct'] += 1
         strengths = {}
         weaknesses = {}
         for op, stats in op_stats.items():
@@ -118,27 +127,24 @@ class AnalyticsEngine:
         return {'strengths': strengths, 'weaknesses': weaknesses, 'raw': op_stats}
 
     def _classify_student(self, accuracy, speed, consistency):
-        # Rule-based classification
-        if accuracy >= 80 and speed >= 70:
+        # Consistency is a stability criterion, not a measure of ability.
+        if accuracy >= 80 and speed >= 70 and consistency >= 70:
             return 'Advanced'
         elif accuracy >= 65 and speed >= 50:
             return 'Intermediate'
-        elif accuracy >= 70 and speed < 40:
+        elif accuracy >= 70 and speed < 50:
             return 'Slow but Accurate'
         elif accuracy < 50 and speed >= 65:
             return 'Fast but Error-Prone'
         else:
             return 'Needs Support'
-
     def _recommend_difficulty(self, accuracy, speed):
-        score = (accuracy * 0.6 + speed * 0.4)
-        if score >= 75:
+        score = accuracy * 0.6 + speed * 0.4
+        if score >= 75 and accuracy >= 80:
             return 'hard'
-        elif score >= 50:
+        elif score >= 50 and accuracy >= 65:
             return 'medium'
-        else:
-            return 'easy'
-
+        return 'easy'
     def _find_weaknesses(self, operator_stats, accuracy, speed):
         areas = []
         weaknesses = operator_stats.get('weaknesses', {})
@@ -159,7 +165,7 @@ class AnalyticsEngine:
         student = dict(c.fetchone() or {})
 
         c.execute('''SELECT * FROM ai_analysis WHERE student_id=?
-                     ORDER BY analyzed_at DESC LIMIT 1''', (student_id,))
+                     ORDER BY analyzed_at DESC,id DESC LIMIT 1''', (student_id,))
         row = c.fetchone()
         analysis = dict(row) if row else {}
 
@@ -186,7 +192,7 @@ class AnalyticsEngine:
         conn = self.get_db()
         c = conn.cursor()
         c.execute('''SELECT * FROM ai_analysis WHERE student_id=?
-                     ORDER BY analyzed_at DESC LIMIT 1''', (student_id,))
+                     ORDER BY analyzed_at DESC,id DESC LIMIT 1''', (student_id,))
         row = c.fetchone()
         conn.close()
 

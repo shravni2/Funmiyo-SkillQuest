@@ -46,7 +46,7 @@ body{background:#1a0d2e;overflow:hidden;font-family:'Nunito',sans-serif;}
 .act-fire{border-color:rgba(255,107,53,.5);color:#ff6b35;background:rgba(255,107,53,.08);}
 .act-fire:hover{border-color:#ff6b35;background:rgba(255,107,53,.2);}
 .act-clear{border-color:rgba(255,255,255,.18);color:rgba(255,255,255,.4);background:transparent;}
-.act-clear:hover{border-color:rgba(255,255,255,.35);color:#fff;}
+.act-fire:disabled{opacity:.45;cursor:default}.act-clear:hover{border-color:rgba(255,255,255,.35);color:#fff;}
 .mode-bar{position:fixed;top:170px;right:14px;z-index:60;display:flex;flex-direction:column;gap:5px;pointer-events:all;}
 .mode-pill{padding:5px 12px;border-radius:50px;font-family:'Fredoka One',cursive;font-size:.68rem;border:2px solid;cursor:pointer;transition:all .3s;}
 .mode-pill.easy{border-color:rgba(0,230,118,.32);color:rgba(0,230,118,.5);}
@@ -78,6 +78,7 @@ body{background:#1a0d2e;overflow:hidden;font-family:'Nunito',sans-serif;}
 .result-btn.secondary{background:transparent;border:2px solid rgba(255,255,255,.18);color:rgba(255,255,255,.45);}
 .result-btn:hover{transform:translateY(-2px);}
 @keyframes dmgPop{0%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-80px) scale(.5)}}
+.sq-game-mode{top:145px!important}#adaptiveHUD{top:145px!important}@media(max-width:620px){.sq-game-mode{top:152px!important}#adaptiveHUD{top:152px!important}}
 </style>
 </head>
 <body>
@@ -106,12 +107,7 @@ body{background:#1a0d2e;overflow:hidden;font-family:'Nunito',sans-serif;}
     <div class="pill"><span class="pill-icon">⏱️</span><div><div class="pill-val" id="hudTimer">60</div><div class="pill-lbl">Time</div></div></div>
   </div>
 </div>
-<div class="mode-bar">
-  <div class="mode-pill easy active" onclick="setMode('easy')">😊 Easy</div>
-  <div class="mode-pill medium"      onclick="setMode('medium')">🌟 Medium</div>
-  <div class="mode-pill hard"        onclick="setMode('hard')">🔥 Hard</div>
-  <div class="mode-pill adaptive"    onclick="setMode('adaptive')">🤖 AI</div>
-</div>
+<div class="sq-game-mode"><span id="sqModeLabel">Choose mode</span><button type="button" onclick="skillquestChangeMode()">Change</button></div>
 <div class="attack-panel">
   <div class="attack-lbl" id="attackLbl">Build your attack! Pick numbers below!</div>
   <div class="combo-row" id="comboRow"></div>
@@ -138,6 +134,7 @@ body{background:#1a0d2e;overflow:hidden;font-family:'Nunito',sans-serif;}
       <button class="result-btn primary" onclick="restartGame()">Fight Again! ⚔️</button>
       <button class="result-btn secondary" onclick="window.location.href='/student/hub'">🏠 Home</button>
     </div>
+    <button class="sq-result-extra" type="button" onclick="location.href=location.pathname">Choose another difficulty</button>
   </div>
 </div>
 <script>
@@ -169,18 +166,20 @@ const BOSSES=[
 
 let gradeConfig={ops:['+'],max_num:10,time:60};
 let currentMode='easy',cfg={};
-function applyBossAdaptive(s){if(boss){boss.atkInt=s.bossAttackInterval||7000;boss.atk=Math.round(8+(s.adaptiveLevel||0)*5);generateBossEq();generateNumGrid();clearSlots();rebuildComboRow();}}
-function setMode(m){currentMode=m;ai.mode=m;document.querySelectorAll('.mode-pill').forEach(el=>el.classList.toggle('active',el.classList.contains(m)));if(m==='adaptive'){const s=ai.getCurrentSettings();applyBossAdaptive(s);updateAdaptiveHUD(s);}else{const h=document.getElementById('adaptiveHUD');if(h)h.style.display='none';}}
+function applyBossAdaptive(s){if(boss){boss.atkInt=s.bossAttackInterval||7000;boss.atk=Math.round(8+(s.adaptiveLevel||0)*5);clearInterval(bossAtkTimer);bossAtkTimer=setInterval(()=>{if(gameActive)triggerBossAtk();},boss.atkInt);}}
+function setMode(m){if(gameActive)return;currentMode=m;ai.setMode(m);document.querySelectorAll('.mode-pill').forEach(el=>el.classList.toggle('active',el.classList.contains(m)));if(m==='adaptive'){const s=ai.getCurrentSettings();applyBossAdaptive(s);updateAdaptiveHUD(s);}else{const h=document.getElementById('adaptiveHUD');if(h)h.style.display='none';}}
 
 function initStars(){stars=[];for(let i=0;i<120;i++)stars.push({x:Math.random()*W,y:Math.random()*H,sz:Math.random()*1.8+.3,spd:Math.random()*.3+.05,a:Math.random()*.55+.15});}
 
 async function init(){
   createAdaptiveHUD('adaptHUDContainer');gradeConfig=await ai.loadGradeConfig();await ai.loadProfile();
-  try{const r=await fetch('/api/session/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({game_type:'boss',difficulty:currentMode,level:1})});const d=await r.json();sessionId=d.session_id;}catch(e){}
+  const start=await skillquestChooseAndStart(ai,gradeConfig,1);currentMode=start.mode;sessionId=start.sessionId;gradeConfig=ai.serverProfile;
   initStars();_aiReady=true;loadBoss(0);gameActive=true;sessionStart=Date.now();requestAnimationFrame(gameLoop);
 }
 
+let skillquestStageTransition=false;
 function loadBoss(idx){
+  skillquestStageTransition=false;
   if(idx>=BOSSES.length){endGame('win');return;}
   stage=idx;boss={...BOSSES[idx]};
   // Adjust for grade
@@ -188,7 +187,7 @@ function loadBoss(idx){
   boss.numRange=[1,Math.min(boss.numRange[1],gradeMax)];
   boss.ops=boss.ops.filter(o=>gradeConfig.ops.includes(o));
   if(!boss.ops.length)boss.ops=['+'];
-  bossHp=bossMaxHp=boss.hp;slotCount=boss.reqNums;
+  bossHp=bossMaxHp=boss.hp;slotCount=boss.reqNums;{const s=ai.getFixedSettings(currentMode);boss.atkInt=s.bossAttackInterval;boss.atk=Math.round(8+s.adaptiveLevel*5);}
   slots=Array(slotCount).fill(null);pickedIdx=[];
   document.getElementById('bossNameBar').textContent=`BOSS: ${boss.name}`;
   document.getElementById('hudStage').textContent=idx+1;
@@ -200,20 +199,22 @@ function loadBoss(idx){
 }
 
 function generateBossEq(){
-  const op=boss.ops[Math.floor(Math.random()*boss.ops.length)];
+  const settings=ai.getFixedSettings(currentMode);const allowed=boss.ops.filter(o=>settings.operators.includes(o));
+  const ops=allowed.length?allowed:['+'];const op=ops[Math.floor(Math.random()*ops.length)];
   bossOp=op;
-  const [mn,mx]=boss.numRange;
+  const [mn,baseMax]=boss.numRange;const mx=Math.max(mn,Math.min(baseMax,settings.numMax));
   bossA=randInt(mn,mx);bossB=randInt(mn,mx);
   if(op==='-'&&bossA<bossB){const t=bossA;bossA=bossB;bossB=t;}
-  if(op==='÷'){bossB=randInt(1,Math.min(5,mx));bossA=bossB*randInt(1,Math.min(mx,8));if(bossA>60)bossA=bossB*randInt(1,4);}
+  if(op==='÷'){bossB=randInt(1,Math.min(5,mx));bossA=bossB*randInt(1,Math.max(1,Math.floor(mx/bossB)));}
   switch(op){case'+':bossTarget=bossA+bossB;break;case'-':bossTarget=bossA-bossB;break;case'×':bossTarget=bossA*bossB;break;case'÷':bossTarget=bossA/bossB;break;}
+  lastActionTime=Date.now();
   updateAtkLbl();
 }
 
 function updateAtkLbl(){
   const opNames={'+':'add','-':'subtract','×':'multiply','÷':'divide'};
   document.getElementById('attackLbl').textContent=slotCount===2
-    ?`${bossA} ${bossOp} ${bossB} = ? — Pick the answer! 🎯`
+    ?`Pick 2 numbers that ${opNames[bossOp]||bossOp} to make ${bossTarget}! 🎯`
     :`Pick ${slotCount} numbers that ${opNames[bossOp]||bossOp} to make ${bossTarget}! 🎯`;
 }
 
@@ -221,7 +222,7 @@ function generateNumGrid(){
   const [mn,mx]=boss.numRange;
   availNums=[];
   // Always include the correct answer numbers
-  const needed=slotCount===2?[bossA,bossB]:[bossA,bossB,randInt(mn,mx)];
+  const needed=slotCount===2?[bossA,bossB]:[bossA,bossB,(bossOp==='+'||bossOp==='-')?0:1];
   for(const n of needed)availNums.push(n);
   while(availNums.length<9)availNums.push(randInt(mn,mx));
   shuffle(availNums);renderNumGrid();
@@ -234,7 +235,7 @@ function renderNumGrid(){
     const btn=document.createElement('button');btn.className='num-btn';btn.textContent=val;btn.dataset.idx=i;
     const cl=colors[i%colors.length];btn.style.cssText=`border-color:${cl.b};background:${cl.bg};color:${cl.c};`;
     btn.addEventListener('click',()=>selectNum(i,val,btn,cl.c));
-    if(pickedIdx.includes(i))btn.classList.add('used');
+    if(pickedIdx.includes(i)){btn.classList.add('used');btn.disabled=true;}
     g.appendChild(btn);
   });
 }
@@ -248,16 +249,16 @@ function rebuildComboRow(){
     row.appendChild(slot);
   }
   const eq=document.createElement('div');eq.className='combo-op';eq.textContent='=';row.appendChild(eq);
-  const res=document.createElement('div');res.className='combo-result';res.id='comboResult';res.textContent='?';row.appendChild(res);
+  const res=document.createElement('div');res.className='combo-result';res.id='comboResult';res.textContent='?';row.appendChild(res);updateSlotsUI();
 }
 
 function selectNum(idx,val,btn,color){
-  if(!gameActive)return;
+  if(!gameActive||skillquestStageTransition)return;
   if(pickedIdx.includes(idx))return;
   const si=slots.indexOf(null);if(si===-1)return;
-  slots[si]=val;pickedIdx.push(idx);btn.classList.add('used');
+  slots[si]=val;pickedIdx.push(idx);btn.classList.add('used');btn.disabled=true;
   updateSlotsUI();
-  if(!slots.includes(null))setTimeout(fireAttack,250);
+  // Wait for the player to confirm the attack, so they can still clear a choice.
 }
 
 function updateSlotsUI(){
@@ -268,23 +269,25 @@ function updateSlotsUI(){
     else{slot.classList.remove('filled');valEl.textContent='?';}
   }
   const filled=slots.filter(v=>v!==null);
+  const fireBtn=document.querySelector('.act-fire');if(fireBtn)fireBtn.disabled=slots.includes(null);
+  if(filled.length<2){const resEl=document.getElementById('comboResult');if(resEl){resEl.textContent='?';resEl.style.color='';}}
   if(filled.length>=2){
     let res=filled[0];
     for(let i=1;i<filled.length;i++){switch(bossOp){case'+':res+=filled[i];break;case'-':res-=filled[i];break;case'×':res*=filled[i];break;case'÷':res=filled[i]!==0?res/filled[i]:null;break;}}
     const resEl=document.getElementById('comboResult');
-    if(resEl){resEl.textContent=res!==null?res:'?';resEl.style.color=Math.round(res)===bossTarget?'#00e676':'#ff6b35';}
+    if(resEl){resEl.textContent=res!==null?res:'?';resEl.style.color=res===bossTarget?'#00e676':'#ff6b35';}
   }
 }
 
 function clearSlots(){slots=Array(slotCount).fill(null);pickedIdx=[];renderNumGrid();updateSlotsUI();}
 
 function fireAttack(){
-  if(!gameActive)return;
+  if(!gameActive||skillquestStageTransition)return;
   if(slots.includes(null)){flashLbl('Fill all the slots first! 😊','#ff6b35');return;}
-  totalAttempts++;lastActionTime=Date.now();
+  totalAttempts++;const rt=(Date.now()-lastActionTime)/1000;
   let result=slots[0];
   for(let i=1;i<slotCount;i++){switch(bossOp){case'+':result+=slots[i];break;case'-':result-=slots[i];break;case'×':result*=slots[i];break;case'÷':result=slots[i]!==0?result/slots[i]:-999;break;}}
-  if(Math.round(result)===bossTarget){
+  if(result===bossTarget){
     correctAttempts++;combo++;if(combo>maxCombo)maxCombo=combo;
     const dmg=Math.round(20+combo*4+(stage+1)*8);
     bossHp=Math.max(0,bossHp-dmg);score+=dmg*combo*8;
@@ -294,28 +297,27 @@ function fireAttack(){
     flashLbl(`⚔️ Hit! −${dmg} HP to boss! Combo x${combo}! 🔥`,'#00e676');
     document.getElementById('hudCombo').textContent='x'+combo;
     document.getElementById('hudScore').textContent=score.toLocaleString();
-    ai.record(true,(Date.now()-lastActionTime)/1000);
-    logAction({action_type:'attack',success:true,operator_used:bossOp,operand1:bossA,operand2:bossB,target_value:bossTarget,result_value:result,combo_count:combo,score_delta:dmg*combo*8});
+    logAction({action_type:'attack',success:true,operator_used:bossOp,operand1:bossA,operand2:bossB,target_value:bossTarget,result_value:result,combo_count:combo,score_delta:dmg*combo*8,reaction_time:rt});
+    ai.record(true,rt);
     updateHpBars();
-    if(bossHp<=0){clearInterval(bossAtkTimer);clearInterval(timerInterval);setTimeout(()=>{score+=800*(stage+1);if(stage+1>=BOSSES.length)endGame('win');else loadBoss(stage+1);},1600);return;}
+    if(bossHp<=0){skillquestStageTransition=true;clearInterval(bossAtkTimer);clearInterval(timerInterval);setTimeout(()=>{if(!gameActive)return;score+=800*(stage+1);if(stage+1>=BOSSES.length)endGame('win');else loadBoss(stage+1);},1600);return;}
     generateBossEq();generateNumGrid();clearSlots();rebuildComboRow();
   }else{
     combo=1;document.getElementById('hudCombo').textContent='x1';
     shakeFrames=10;flashLbl(`❌ Wrong! The answer was ${bossTarget}. Try again! 😊`,'#ff6b35');
     playerHp=Math.max(0,playerHp-4);playerHitFlash=10;updateHpBars();
-    ai.record(false,(Date.now()-lastActionTime)/1000);
-    logAction({action_type:'attack',success:false,operator_used:bossOp,target_value:bossTarget,result_value:result});
+    logAction({action_type:'attack',success:false,operator_used:bossOp,target_value:bossTarget,result_value:result,reaction_time:rt});
+    ai.record(false,rt);
     if(playerHp<=0){endGame('dead');return;}
   }
-  clearSlots();
+  clearSlots();lastActionTime=Date.now();
 }
-
 function flashLbl(msg,color){const el=document.getElementById('attackLbl');el.textContent=msg;el.style.color=color;setTimeout(()=>{el.style.color='rgba(255,107,53,.8)';updateAtkLbl();},2200);}
 
 function triggerBossAtk(){
-  if(!gameActive)return;
-  setTimeout(()=>{
-    if(!gameActive)return;
+  if(!gameActive||skillquestStageTransition)return;
+  const attackingStage=stage;setTimeout(()=>{
+    if(!gameActive||skillquestStageTransition||stage!==attackingStage)return;
     playerHp=Math.max(0,playerHp-boss.atk);playerHitFlash=22;shakeFrames=14;
     spawnParts(W*.5,H*.72,'#ff6b35',12);
     flashLbl(`💥 Boss attacked! −${boss.atk} HP to you!`,'#ff4db8');
@@ -334,7 +336,7 @@ function updateHpBars(){
 }
 
 function startTimer(){
-  clearInterval(timerInterval);timerLeft=60;
+  clearInterval(timerInterval);timerLeft=ai.getFixedSettings(currentMode).timeLimit;document.getElementById('hudTimer').textContent=timerLeft;
   timerInterval=setInterval(()=>{
     if(!gameActive)return;timerLeft--;
     const el=document.getElementById('hudTimer');el.textContent=timerLeft;
@@ -395,9 +397,10 @@ function drawBg(){
 }
 
 function gameLoop(){
+  if(!gameActive)return;
   if(shakeFrames>0){ctx.save();ctx.translate((Math.random()-.5)*7,(Math.random()-.5)*7);shakeFrames--;}
   drawBg();
-  for(const p of particles){ctx.save();ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;ctx.beginPath();ctx.arc(p.x,p.y,p.size*p.life,0,Math.PI*2);ctx.fill();ctx.restore();}
+  for(const p of particles){ctx.save();ctx.globalAlpha=p.life;ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=8;ctx.beginPath();ctx.arc(p.x,p.y,Math.max(0,p.size*p.life),0,Math.PI*2);ctx.fill();ctx.restore();}
   if(boss)drawBoss();drawPlayer();
   if(shakeFrames>=0){try{ctx.restore();}catch(e){}}
   particles=particles.filter(p=>p.life>0);
@@ -409,26 +412,35 @@ function gameLoop(){
 async function endGame(reason){
   if(!gameActive)return;gameActive=false;clearInterval(bossAtkTimer);clearInterval(timerInterval);
   const timeTaken=Math.round((Date.now()-sessionStart)/1000),acc=totalAttempts>0?Math.round(correctAttempts/totalAttempts*100):0;
-  const isWin=reason==='win',stars=isWin?3:acc>=65?2:acc>=40?1:0;
-  try{await fetch('/api/session/end',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,score,difficulty:currentMode,level:stage+1,time_taken:timeTaken,total_attempts:totalAttempts,correct_attempts:correctAttempts,combo_max:maxCombo,operators_used:operatorCounts})});}catch(e){}
-  document.getElementById('rEmoji').textContent=isWin?'🏆':'💀';
-  document.getElementById('rTitle').textContent=isWin?'You Won! 🎉':'Oh no! 😢';
+  const isWin=reason==='win',stars=(totalAttempts>0&&correctAttempts/totalAttempts>=.85)?3:(totalAttempts>0&&correctAttempts/totalAttempts>=.65)?2:(totalAttempts>0&&correctAttempts/totalAttempts>=.35)?1:0;
+  await skillquestPending; await skillquestSaveResult({session_id:sessionId,score,difficulty:currentMode,level:stage+1,time_taken:timeTaken,total_attempts:totalAttempts,correct_attempts:correctAttempts,combo_max:maxCombo,operators_used:operatorCounts});
+  document.getElementById('rEmoji').textContent=isWin?'🏆':'💪';
+  document.getElementById('rTitle').textContent=isWin?'You Won! 🎉':'Great effort!';
   document.getElementById('rTitle').style.color=isWin?'#00e676':'#ff6b35';
   document.getElementById('rSub').textContent=isWin?`You defeated all ${BOSSES.length} bosses! Amazing!`:`You reached stage ${stage+1}. Keep practising!`;
-  document.getElementById('rStars').textContent=['','⭐','⭐⭐','⭐⭐⭐'][stars]||'⭐';
+  document.getElementById('rStars').textContent=['☆','⭐','⭐⭐','⭐⭐⭐'][stars];
   document.getElementById('rScore').textContent=score.toLocaleString();document.getElementById('rStage').textContent=stage+1;document.getElementById('rAcc').textContent=acc+'%';document.getElementById('rCombo').textContent='x'+maxCombo;
   document.getElementById('resultOverlay').classList.add('show');
 }
 
-function restartGame(){document.getElementById('resultOverlay').classList.remove('show');score=0;combo=1;maxCombo=1;totalAttempts=0;correctAttempts=0;playerHp=100;operatorCounts={};particles=[];gameActive=true;sessionStart=Date.now();loadBoss(0);document.getElementById('hudScore').textContent='0';document.getElementById('hudCombo').textContent='x1';document.getElementById('hudTimer').textContent='60';}
-async function logAction(d){if(!sessionId)return;try{await fetch('/api/log/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,level:stage+1,difficulty:currentMode,...d})});}catch(e){}}
-
+function restartGame(){skillquestReplay();}
+let skillquestPending = Promise.resolve();
+function logAction(d) {
+  if (!sessionId) return skillquestPending;
+  const payload = JSON.stringify({session_id:sessionId,level:stage+1,difficulty:currentMode,...d});
+  skillquestPending = skillquestPending.then(async()=>{
+    const r=await fetch('/api/log/action',{method:'POST',headers:{'Content-Type':'application/json'},body:payload});
+    if(!r.ok)throw new Error('Action log rejected: '+r.status);
+  }).catch(e=>{skillquestLogFailed=true;console.error(e);});
+  return skillquestPending;
+}
 function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 
 const sty=document.createElement('style');sty.textContent=`@keyframes dmgPop{0%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}100%{opacity:0;transform:translateX(-50%) translateY(-80px) scale(.5)}}`;document.head.appendChild(sty);
 if(!ctx.roundRect)ctx.roundRect=function(x,y,w,h,r){this.beginPath();this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath();};
 window.addEventListener('load',init);
+document.querySelector('.hud-back')?.addEventListener('click',e=>{if(gameActive&&!confirm('Leave this round? Unfinished rounds do not count towards your progress.'))e.preventDefault();});
 </script>
 </body>
 </html>

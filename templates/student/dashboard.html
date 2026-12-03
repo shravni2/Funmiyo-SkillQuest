@@ -105,15 +105,16 @@ body{background:#0d0f2b;color:#fff;font-family:'Nunito',sans-serif;}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media(max-width:1024px){.stats-grid{grid-template-columns:repeat(3,1fr);}.charts-2{grid-template-columns:1fr;}.games-row{grid-template-columns:repeat(2,1fr);}}
 @media(max-width:640px){.stats-grid{grid-template-columns:repeat(2,1fr);}.hero{flex-direction:column;gap:16px;}.ai-card{flex-direction:column;}.ai-meters{flex-wrap:wrap;}}
+.nav{flex-wrap:wrap;height:auto;min-height:62px;gap:8px;padding-top:8px;padding-bottom:8px}.nav-links{flex-wrap:wrap}.game-stat-card{display:block}.hero-btn.primary{min-height:44px;display:inline-flex;align-items:center}.game-stat-sub{color:#a8b8d1}@media(max-width:640px){.nav{justify-content:center}.nav-user{display:none}.nav-links{justify-content:center}.page{padding-left:12px!important;padding-right:12px!important}}
 </style>
 </head>
 <body>
 <div class="grid-overlay"></div>
 <nav class="nav">
-  <a href="/student/dashboard" class="nav-logo">FUNMIYO SKILLQUEST</a>
+  <a href="/student/hub" class="nav-logo">FUNMIYO SKILLQUEST</a>
   <div class="nav-links">
-    <a href="/student/dashboard" class="nav-link active">📊 Dashboard</a>
-    <a href="/student/hub" class="nav-link">🎮 Play Games</a>
+    <a href="/student/dashboard" class="nav-link active">📊 My Progress</a>
+    <a href="/student/hub" class="nav-link">🎮 All Games</a>
     <span class="nav-user">Hi, <span id="navName">{{ full_name }}</span></span>
     <a href="/logout" class="nav-link">Logout</a>
   </div>
@@ -124,7 +125,7 @@ body{background:#0d0f2b;color:#fff;font-family:'Nunito',sans-serif;}
 </div>
 
 {% raw %}<script>
-Chart.defaults.color='#6080a0';Chart.defaults.font.family="'Nunito',sans-serif";Chart.defaults.borderColor='rgba(0,200,255,.06)';
+if(typeof Chart!=='undefined'){Chart.defaults.color='#6080a0';Chart.defaults.font.family="'Nunito',sans-serif";Chart.defaults.borderColor='rgba(0,200,255,.06)';}
 let charts={};
 function dc(id){if(charts[id]){charts[id].destroy();delete charts[id];}}
 function pct(v){return v!=null?Math.round(v)+'%':'—';}
@@ -139,7 +140,7 @@ const GROUP_MAP={
   'Slow but Accurate':{icon:'🎯',color:'#ffcc00',desc:'Careful solver — needs speed practice.'},
   'Fast but Error-Prone':{icon:'💨',color:'#ff6600',desc:'Quick responder — work on accuracy.'},
   'Needs Support':    {icon:'📚',color:'#ff4060',desc:'Needs more practice — keep going!'},
-  'Unclassified':     {icon:'🤖',color:'#6080a0',desc:'Play more sessions to get AI analysis.'},
+  'Unclassified':     {icon:'🤖',color:'#6080a0',desc:'Play more sessions to get practice insights.'},
 };
 
 async function loadData(){
@@ -162,7 +163,7 @@ function render(d){
     <div class="hero">
       <div class="hero-left">
         <h1>Welcome back, ${esc(s.full_name||'Student')}! 👋</h1>
-        <p>${esc(s.roll_no||'')} · ${esc(s.grade||'KG')} ${esc(s.section||'')} · Group: <strong style="color:${gm.color}">${s.group_label||'Unclassified'}</strong></p>
+        <p>${esc(s.roll_no||'')} · ${esc(s.grade||'KG')} ${esc(s.section||'')} · Keep practising!</p>
       </div>
       <div class="hero-btns">
         <a href="/student/hub" class="hero-btn primary">🎮 Play Now</a>
@@ -172,9 +173,9 @@ function render(d){
     <div class="ai-card">
       <div class="ai-icon">${gm.icon}</div>
       <div class="ai-body">
-        <div class="ai-sub">AI Classification</div>
-        <div class="ai-name" style="color:${gm.color}">${s.group_label||'Unclassified'}</div>
-        <div class="ai-desc">${gm.desc}</div>
+        <div class="ai-sub">Smart practice</div>
+        <div class="ai-name" style="color:${gm.color}">Your practice profile</div>
+        <div class="ai-desc">Play at your own pace. Every round helps you practise.</div>
       </div>
       <div class="ai-meters">
         <div class="ai-meter"><div class="ai-meter-val">${pct(a.accuracy_score)}</div><div class="ai-meter-lbl">Accuracy</div></div>
@@ -239,7 +240,7 @@ function render(d){
   const gr=document.getElementById('gamesRow');
   allGames.forEach(g=>{
     const gs=game_stats.find(x=>x.game_type===g)||{};
-    const div=document.createElement('div');div.className='game-stat-card';
+    const div=document.createElement('a');div.className='game-stat-card';div.href='/game/'+g;div.style.textDecoration='none';
     div.innerHTML=`<div class="game-stat-icon">${gameIcons[g]}</div>
       <div class="game-stat-name">${gameNames[g]}</div>
       <div class="game-stat-val">${num(gs.best||0)}</div>
@@ -248,6 +249,7 @@ function render(d){
   });
 
   // Charts
+  if(typeof Chart!=='undefined'){
   const tLabels=trend.map(t=>t.date?t.date.slice(5):'');
   const tAcc=trend.map(t=>Math.round(t.avg_acc||0));
   dc('acc');charts['acc']=new Chart(document.getElementById('accChart'),{
@@ -273,17 +275,19 @@ function render(d){
     options:{...barOpts(),scales:{x:{stacked:true,grid:{color:'rgba(255,255,255,.03)'}},y:{stacked:true,grid:{color:'rgba(255,255,255,.04)'},ticks:{color:'#6080a0'}}}}});
 
   dc('radar');charts['radar']=new Chart(document.getElementById('radarChart'),{
-    type:'radar',data:{labels:['Accuracy','Speed','Consistency','Reaction','Streak'],
-      datasets:[{label:'You',data:[clamp(a.accuracy_score||0),clamp(a.speed_score||0),clamp(a.consistency_score||0),50,50],
+    type:'radar',data:{labels:['Accuracy','Speed','Consistency'],
+      datasets:[{label:'You',data:[clamp(a.accuracy_score||0),clamp(a.speed_score||0),clamp(a.consistency_score||0)],
         backgroundColor:'rgba(0,200,255,.1)',borderColor:'#00c8ff',pointBackgroundColor:'#00c8ff',borderWidth:2,pointRadius:3}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
       scales:{r:{grid:{color:'rgba(0,200,255,.07)'},angleLines:{color:'rgba(0,200,255,.07)'},
         pointLabels:{color:'#6080a0',font:{size:10}},ticks:{display:false},suggestedMin:0,suggestedMax:100}}}});
 
+  } else {document.querySelectorAll('.chart-wrap').forEach(el=>el.textContent='Chart unavailable. Your progress summary is still shown.');}
+
   // Improvement areas
   const impDiv=document.getElementById('impArea');
   if(imp.length){impDiv.innerHTML=imp.map(i=>`<div class="imp-item"><span>⚠️</span><span class="imp-text">${esc(i)}</span></div>`).join('');}
-  else{impDiv.innerHTML='<div class="imp-item"><span>✅</span><span class="imp-text">No major weaknesses! Keep it up.</span></div>';}
+  else{impDiv.innerHTML='<div class="imp-item"><span>✅</span><span class="imp-text">Keep playing to see more practice tips.</span></div>';}
 
   // Op bars
   const opDefs=[{op:'+',color:'#00c8ff'},{op:'-',color:'#ff6600'},{op:'×',color:'#ffcc00'},{op:'÷',color:'#a855f7'}];

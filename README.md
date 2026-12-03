@@ -189,3 +189,7 @@ For issues, questions, or suggestions:
 **Happy Learning! 🎓✨**
 
 *Funmiyo SkillQuest - Making Math Fun & Interactive*
+
+
+## Research upgrade
+See [START_HERE.md](START_HERE.md) for installation, testing and safe Git update instructions, and [CHANGELOG_RESEARCH.md](CHANGELOG_RESEARCH.md) for changes and limitations. The IEEE manuscript and reproducible synthetic benchmark are in `paper/` and `research/`. Public deployment requires additional security and privacy validation.

@@ -1,11 +1,18 @@
 from flask import Flask, render_template, request, jsonify, session, redirect, url_for
 import sqlite3, json, os, hashlib
 from functools import wraps
+import hmac, math, secrets
+from werkzeug.security import generate_password_hash, check_password_hash
 from analytics.engine import AnalyticsEngine
 
 app = Flask(__name__)
-app.secret_key = 'skillquest_funmiyo_2024_xK9mP#zQ'
-DB_PATH = os.path.join(os.path.dirname(__file__), 'database', 'skillquest.db')
+# SKILLQUEST_RESEARCH_UPDATE_2026
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+                  SESSION_COOKIE_SECURE=os.environ.get('SKILLQUEST_HTTPS') == '1')
+if os.environ.get('SKILLQUEST_HTTPS') == '1' and not os.environ.get('SECRET_KEY'):
+    raise RuntimeError('Set a persistent SECRET_KEY for HTTPS deployment')
+DB_PATH = os.environ.get('SKILLQUEST_DB_PATH') or os.path.join(os.path.dirname(__file__), 'database', 'skillquest.db')
 
 # ── Grade config for KG–Grade 5 ──────────────────────────────────────────────
 GRADE_CONFIG = {
@@ -24,7 +31,12 @@ def get_db():
     return conn
 
 def hash_pw(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
+    return generate_password_hash(pw, method='pbkdf2:sha256:600000')
+
+def verify_pw(stored, pw):
+    if len(stored) == 64 and all(c in '0123456789abcdef' for c in stored):
+        return hmac.compare_digest(stored, hashlib.sha256(pw.encode()).hexdigest())
+    return check_password_hash(stored, pw)
 
 def login_required(roles=None):
     def decorator(f):
@@ -89,7 +101,15 @@ def school_grade_config(conn=None, school_id=None):
         custom = json.loads((row['grade_config'] if row else '{}') or '{}')
         for grade, overrides in custom.items():
             if grade in cfg and isinstance(overrides, dict):
-                cfg[grade].update(overrides)
+                base = GRADE_CONFIG[grade]
+                allowed = overrides.get('ops', base['ops'])
+                if not isinstance(allowed,list): allowed = base['ops']
+                cfg[grade]['ops'] = [op for op in base['ops'] if op in allowed] or base['ops'][:1]
+                for key, lo, hi in [('max_num',3,1000),('time',20,600)]:
+                    val=overrides.get(key,base[key])
+                    cfg[grade][key] = val if type(val) is int and lo <= val <= hi else base[key]
+                for key in ('label','desc'):
+                    if isinstance(overrides.get(key),str): cfg[grade][key]=overrides[key]
       except Exception:
         pass
     if owns_conn:
@@ -99,11 +119,12 @@ def school_grade_config(conn=None, school_id=None):
 def init_db():
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = get_db()
-    conn.executescript(open(os.path.join(os.path.dirname(__file__), 'database', 'schema.sql')).read())
+    with open(os.path.join(os.path.dirname(__file__), 'database', 'schema.sql'), encoding='utf-8-sig') as schema:
+        conn.executescript(schema.read())
     migrate_db(conn)
     c = conn.cursor()
     c.execute("SELECT COUNT(*) FROM users")
-    if c.fetchone()[0] == 0:
+    if c.fetchone()[0] == 0 and os.environ.get('SKILLQUEST_HTTPS') != '1':
         seed_defaults(conn)
     conn.commit()
     conn.close()
@@ -161,7 +182,8 @@ def login_page():
 
 @app.route('/api/auth/login', methods=['POST'])
 def do_login():
-    data = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data,dict) or any(not isinstance(data.get(k,''),str) for k in ('username','password')): return jsonify({'success':False,'error':'Invalid login'}),400
     username = (data.get('username') or '').strip()
     password = (data.get('password') or '').strip()
     if not username or not password:
@@ -169,8 +191,11 @@ def do_login():
     conn = get_db(); c = conn.cursor()
     c.execute("SELECT * FROM users WHERE username=? AND is_active=1", (username,))
     user = c.fetchone()
-    if not user or user['password_hash'] != hash_pw(password):
+    if not user or not verify_pw(user['password_hash'], password):
         conn.close(); return jsonify({'success': False, 'error': 'Wrong username or password! Try again 😊'})
+    if len(user['password_hash']) == 64:
+        c.execute("UPDATE users SET password_hash=? WHERE id=?", (hash_pw(password), user['id']))
+    session.clear()
     c.execute("UPDATE users SET last_login=CURRENT_TIMESTAMP WHERE id=?", (user['id'],))
     conn.commit()
     extra = {}
@@ -200,6 +225,8 @@ def do_login():
 
 @app.route('/api/auth/register', methods=['POST'])
 def do_register():
+    if os.environ.get('SKILLQUEST_HTTPS') == '1':
+        return jsonify({'success':False,'error':'Contact your school administrator to register.'}),403
     data = request.json
     for f in ['full_name','roll_no','grade','section','password']:
         if not (data.get(f) or '').strip():
@@ -245,6 +272,7 @@ def logout():
 def role_home():
     role = session.get('role')
     if not role: return redirect(url_for('login_page'))
+    if role == 'student': return redirect(url_for('student_hub'))
     return redirect(url_for(f'{role}_dashboard'))
 
 # ── STUDENT ROUTES ────────────────────────────────────────────────────────────
@@ -310,7 +338,10 @@ def admin_dashboard():
 @app.route('/api/session/start', methods=['POST'])
 @login_required(['student'])
 def start_session():
-    data = request.json; sid = get_student_id()
+    data = request.get_json(silent=True); sid = get_student_id()
+    if not sid or not isinstance(data,dict): return jsonify({'success':False,'error':'Invalid session request'}),400
+    if data.get('game_type','bubble') not in ('bubble','blaster','sprint','boss') or data.get('difficulty','easy') not in ('easy','medium','hard','adaptive') or type(data.get('level',1)) is not int or not 1 <= data.get('level',1) <= 10000:
+        return jsonify({'success':False,'error':'Invalid game settings'}),400
     conn = get_db(); c = conn.cursor()
     grade = session.get('grade','KG')
     c.execute("INSERT INTO game_sessions (student_id,game_type,difficulty,level,grade) VALUES (?,?,?,?,?)",
@@ -322,22 +353,28 @@ def start_session():
 @app.route('/api/session/end', methods=['POST'])
 @login_required(['student'])
 def end_session():
-    data = request.json; sid = get_student_id()
+    data = request.get_json(silent=True); sid = get_student_id()
+    if not isinstance(data,dict): return jsonify({'success':False,'error':'Invalid JSON'}),400
     correct = data.get('correct_attempts', 0)
-    total   = max(data.get('total_attempts', 1), 1)
-    accuracy = (correct / total) * 100
-    # Stars: 3 = >85%, 2 = >65%, 1 = >35%, 0 = below
-    stars = 3 if accuracy > 85 else 2 if accuracy > 65 else 1 if accuracy > 35 else 0
+    total = data.get('total_attempts', 0)
+    if type(total) is not int or type(correct) is not int or not 0 <= correct <= total <= 100000:
+        return jsonify({'success':False,'error':'Invalid attempt counts'}),400
+    accuracy = (correct / total) * 100 if total else 0
+    # Stars: 3 >=85%, 2 >=65%, 1 >=35%, 0 otherwise
+    stars = 3 if accuracy >= 85 else 2 if accuracy >= 65 else 1 if accuracy >= 35 else 0
     conn = get_db(); c = conn.cursor()
     c.execute("""UPDATE game_sessions SET ended_at=CURRENT_TIMESTAMP,score=?,level=?,difficulty=?,
                  time_taken=?,accuracy=?,total_attempts=?,correct_attempts=?,combo_max=?,
                  hints_used=?,operators_used=?,stars_earned=?
-                 WHERE id=? AND student_id=?""",
+                 WHERE id=? AND student_id=? AND ended_at IS NULL""",
               (data.get('score',0), data.get('level',1), data.get('difficulty','easy'),
                data.get('time_taken',0), round(accuracy,2), total, correct,
                data.get('combo_max',0), data.get('hints_used',0),
                json.dumps(data.get('operators_used',{})), stars,
                data.get('session_id'), sid))
+    if c.rowcount != 1:
+        conn.rollback(); conn.close()
+        return jsonify({'success':False,'error':'Session not active or not owned'}),409
     c.execute("""SELECT COUNT(*) as cnt,COALESCE(SUM(score),0) as ts,
                         COALESCE(AVG(accuracy),0) as aa,COALESCE(MAX(level),1) as ml,
                         COALESCE(SUM(stars_earned),0) as st
@@ -348,14 +385,24 @@ def end_session():
               (agg['cnt'], agg['ts'], round(agg['aa'],2), agg['ml'], agg['st'], sid))
     conn.commit(); conn.close()
     try: AnalyticsEngine(DB_PATH).analyze_student(sid)
-    except: pass
+    except Exception: app.logger.exception('Student analytics failed')
     return jsonify({'success': True, 'stars': stars, 'accuracy': round(accuracy, 2)})
 
 @app.route('/api/log/action', methods=['POST'])
 @login_required(['student'])
 def log_action():
-    data = request.json; sid = get_student_id()
+    data = request.get_json(silent=True); sid = get_student_id()
     conn = get_db(); c = conn.cursor()
+    if not isinstance(data, dict):
+        conn.close(); return jsonify({'success':False,'error':'Invalid JSON'}),400
+    # Lock the transaction before checking ownership and session state.
+    c.execute('BEGIN IMMEDIATE')
+    owned = c.execute('SELECT 1 FROM game_sessions WHERE id=? AND student_id=? AND ended_at IS NULL', (data.get('session_id'), sid)).fetchone()
+    if not owned:
+        conn.rollback(); conn.close(); return jsonify({'success':False,'error':'Session not active or not owned'}),403
+    rt = data.get('reaction_time',0)
+    if type(rt) not in (int,float) or not math.isfinite(rt) or rt < 0 or rt > 600:
+        conn.rollback(); conn.close(); return jsonify({'success':False,'error':'Invalid reaction time'}),400
     c.execute("""INSERT INTO action_logs
                  (session_id,student_id,action_type,reaction_time,operator_used,
                   operand1,operand2,target_value,result_value,success,
@@ -380,11 +427,17 @@ def adaptive_settings():
     grade_cfg = school_grade_config(school_id=session.get('school_id'))
     gc = grade_cfg.get(grade, grade_cfg['KG'])
     base = {'difficulty':'easy','grade':grade,'operators':gc['ops'],
-            'max_num':gc['max_num'],'time_limit':gc['time'],
+            'max_num':gc['max_num'],'time_limit':gc['time'],'time':gc['time'],'ops':gc['ops'],
             'speed_multiplier':0.8,'hint_level':2}
     if not sid: return jsonify(base)
-    try: return jsonify(AnalyticsEngine(DB_PATH).get_adaptive_settings(sid, grade, grade_cfg))
-    except: return jsonify(base)
+    try:
+        settings = AnalyticsEngine(DB_PATH).get_adaptive_settings(sid)
+        base.update(settings)
+        base['max_operators'] = [op for op in gc['ops'] if op in settings.get('max_operators',gc['ops'])] or gc['ops'][:1]
+        return jsonify(base)
+    except Exception:
+        app.logger.exception('Adaptive profile lookup failed')
+        return jsonify(base), 503
 
 @app.route('/api/grade/config')
 @login_required(['student'])
@@ -402,7 +455,7 @@ def student_overview():
     student = dict(c.fetchone() or {})
     c.execute("SELECT * FROM game_sessions WHERE student_id=? ORDER BY started_at DESC LIMIT 12", (sid,))
     sessions = [dict(r) for r in c.fetchall()]
-    c.execute("SELECT * FROM ai_analysis WHERE student_id=? ORDER BY analyzed_at DESC LIMIT 1", (sid,))
+    c.execute("SELECT * FROM ai_analysis WHERE student_id=? ORDER BY analyzed_at DESC,id DESC LIMIT 1", (sid,))
     row = c.fetchone(); analysis = dict(row) if row else {}
     c.execute("""SELECT DATE(started_at) as date,AVG(accuracy) as avg_acc,SUM(score) as total_score,SUM(stars_earned) as stars
                  FROM game_sessions WHERE student_id=? AND ended_at IS NOT NULL
@@ -554,22 +607,7 @@ def parent_overview():
 @app.route('/api/parent/link_child', methods=['POST'])
 @login_required(['parent'])
 def parent_link_child():
-    data = request.json; uid = session['user_id']
-    school_id = session.get('school_id')
-    roll = (data.get('roll_no') or '').strip()
-    if not roll: return jsonify({'success':False,'error':'Student ID required'}), 400
-    conn = get_db(); c = conn.cursor()
-    c.execute("""SELECT id,parent_id,full_name FROM students
-                 WHERE roll_no=? AND (? IS NULL OR school_id=?)""",
-              (roll, school_id, school_id))
-    stu = c.fetchone()
-    if not stu: conn.close(); return jsonify({'success':False,'error':'Student not found 😢'}), 404
-    if stu['parent_id'] and stu['parent_id'] != uid:
-        conn.close(); return jsonify({'success':False,'error':'Already linked to another parent'}), 400
-    c.execute("UPDATE students SET parent_id=? WHERE roll_no=?", (uid, roll))
-    conn.commit(); conn.close()
-    return jsonify({'success':True,'child_name':stu['full_name']})
-
+    return jsonify({'success':False,'error':'Ask your school administrator to verify and link your child.'}),403
 # ── ADMIN API ─────────────────────────────────────────────────────────────────
 @app.route('/api/admin/overview')
 @login_required(['admin'])
@@ -710,10 +748,13 @@ def admin_reset_student():
     conn.commit(); conn.close(); return jsonify({'success':True})
 
 @app.route('/api/leaderboard')
+@login_required(['student','teacher','parent','admin'])
 def leaderboard():
     grade = session.get('grade')
     conn = get_db(); c = conn.cursor()
     school_id = session.get('school_id')
+    if not school_id:
+        conn.close(); return jsonify({'leaderboard':[],'all_leaderboard':[],'grade_leaderboard':[],'grade':grade})
     grade_rows = []
     if grade:
         c.execute("""SELECT full_name,roll_no,grade,section,total_score,total_sessions,
@@ -729,9 +770,15 @@ def leaderboard():
               (school_id, school_id))
     rows = [dict(r) for r in c.fetchall()]
     conn.close()
+    # Preserve response fields without exposing other children's names or IDs.
+    for item in rows + grade_rows:
+        if session.get('role') == 'student' and item['roll_no'] == session.get('roll_no'):
+            continue
+        alias = hmac.new(app.secret_key.encode(), str(item['roll_no']).encode(), hashlib.sha256).hexdigest()[:8]
+        item.update(full_name='Player '+alias, roll_no='anon-'+alias, section='', group_label='')
     return jsonify({'leaderboard':rows,'all_leaderboard':rows,'grade_leaderboard':grade_rows,'grade':grade})
 
 if __name__ == '__main__':
     init_db()
     port = int(os.environ.get('PORT', 5000))
-    app.run(host='0.0.0.0', port=port, debug=False)
+    app.run(host=os.environ.get('SKILLQUEST_HOST','127.0.0.1'), port=port, debug=False)

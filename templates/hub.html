@@ -88,6 +88,9 @@ body{background:#0d0f2b;overflow-x:hidden;}
 .lb-score{font-family:'Fredoka One',cursive;font-size:1rem;color:#ffd700;}
 .lb-stars{font-size:.85rem;}
 @media(max-width:640px){.games-grid{grid-template-columns:1fr;}.stats-bar{grid-template-columns:repeat(2,1fr);}}
+
+.hero{padding:20px 20px 18px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}.hero-avatar{font-size:2.2rem;margin:0;animation:none}.hero-title{font-size:clamp(1.4rem,3.5vw,2.2rem);margin:0}.hero-sub{display:none}.hero-grade{margin:0;color:#fff}.games-section{max-width:1060px;padding-bottom:24px}.section-title{color:#f2f5ff;margin-bottom:12px}.games-grid{gap:14px}.game-card{padding:18px 20px;min-height:188px;display:grid;grid-template-columns:76px 1fr;column-gap:14px;align-content:start}.game-emoji{grid-row:1/5;grid-column:1;font-size:3rem;align-self:center;margin:0}.game-badge,.game-title,.game-desc,.game-tags,.game-play{grid-column:2}.game-badge{justify-self:start;margin:0 0 7px;letter-spacing:.5px}.game-title{margin-bottom:5px}.game-desc{color:#c9d3e9;margin-bottom:8px;line-height:1.35}.game-tags{display:none}.game-play{color:#10172b;background:var(--card-color);border-radius:10px;padding:9px 14px;justify-self:start;font-weight:900;display:flex;gap:16px;align-items:center}.game-card:hover{transform:translateY(-2px);box-shadow:0 8px 24px #0003}.sq-progress{max-width:1060px;margin:auto;padding:0 20px 20px;position:relative;z-index:10}.sq-progress .section-title{justify-content:space-between}.sq-progress a{color:#bceee3;font-family:Nunito,sans-serif;font-size:.85rem}.stats-bar{padding:0;max-width:none;margin-bottom:0}.stat-card{padding:10px}.stat-icon{font-size:1.2rem;margin-bottom:2px}.stat-val{font-size:1.25rem}.stat-lbl{color:#c0cbe5}.lb-mini{max-width:1060px}.lb-mini summary{cursor:pointer;font-size:1rem;color:#cbd4ef}.main-nav{height:auto;min-height:60px;flex-wrap:wrap;gap:6px;padding:8px 16px}.nav-link{padding:6px 10px}.nav-brand-sub{display:none}
+@media(max-width:640px){.main-nav{justify-content:center}.nav-links{gap:4px;flex-wrap:wrap;justify-content:center}.nav-link{font-size:.77rem;padding:5px 8px}.hero{padding:14px 12px;gap:8px}.hero-avatar{font-size:1.65rem}.hero-title{font-size:1.3rem}.hero-grade{font-size:.75rem;padding:4px 9px}.games-section{padding:0 12px 20px}.games-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.game-card{display:flex;flex-direction:column;align-items:flex-start;min-height:165px;padding:11px;gap:4px}.game-emoji{font-size:2rem;align-self:flex-start}.game-badge{display:none}.game-title{font-size:1rem;margin:0}.game-desc{font-size:.75rem;margin:0 0 5px}.game-play{margin-top:auto;font-size:.78rem;padding:8px 10px;gap:6px}.sq-progress{padding:0 12px 16px}}
 </style>
 </head>
 <body>
@@ -119,61 +122,62 @@ body{background:#0d0f2b;overflow-x:hidden;}
   <div class="hero-grade" id="gradeLabel">{{ grade }}</div>
 </div>
 
-<div class="stats-bar" id="statsBar">
+<div class="games-section">
+  <div class="section-title">Choose a game!</div>
+  <div class="games-grid">
+    <a href="/game/bubble" class="game-card bubble">
+      <span class="game-emoji">🫧</span>
+      <div class="game-badge">Bubble Pop</div>
+      <div class="game-title">Bubble Math!</div>
+      <div class="game-desc">Aim and shoot! Make the target number with nearby bubbles.</div>
+      <div class="game-tags"><span class="game-tag">Addition</span><span class="game-tag">Aim & Shoot</span><span class="game-tag">Combos</span></div>
+      <div class="game-play">Play now <span aria-hidden="true">→</span></div>
+    </a>
+    <a href="/game/blaster" class="game-card blaster">
+      <span class="game-emoji">🚀</span>
+      <div class="game-badge">Space Blaster</div>
+      <div class="game-title">Math Blaster!</div>
+      <div class="game-desc">Solve equations and zap the aliens!</div>
+      <div class="game-tags"><span class="game-tag">Quick Math</span><span class="game-tag">Space</span><span class="game-tag">Waves</span></div>
+      <div class="game-play">Play now <span aria-hidden="true">→</span></div>
+    </a>
+    <a href="/game/sprint" class="game-card sprint">
+      <span class="game-emoji">🏎️</span>
+      <div class="game-badge">Race Game</div>
+      <div class="game-title">Math Sprint!</div>
+      <div class="game-desc">Answer math questions to speed up your race car!</div>
+      <div class="game-tags"><span class="game-tag">Racing</span><span class="game-tag">Speed</span><span class="game-tag">Fun!</span></div>
+      <div class="game-play">Play now <span aria-hidden="true">→</span></div>
+    </a>
+    <a href="/game/boss" class="game-card boss">
+      <span class="game-emoji">🐉</span>
+      <div class="game-badge">Boss Battle</div>
+      <div class="game-title">Math Boss!</div>
+      <div class="game-desc">Pick numbers to make the target and defeat the boss!</div>
+      <div class="game-tags"><span class="game-tag">Battle</span><span class="game-tag">Strategy</span><span class="game-tag">Epic!</span></div>
+      <div class="game-play">Play now <span aria-hidden="true">→</span></div>
+    </a>
+  </div>
+</div>
+
+<section class="sq-progress"><div class="section-title">⭐ My progress <a href="/student/dashboard">See more →</a></div><div class="stats-bar" id="statsBar">
   <div class="stat-card"><span class="stat-icon">🎮</span><div class="stat-val" id="statSessions">—</div><div class="stat-lbl">Games Played</div></div>
   <div class="stat-card"><span class="stat-icon">⭐</span><div class="stat-val" id="statStars">—</div><div class="stat-lbl">Stars Earned</div></div>
   <div class="stat-card"><span class="stat-icon">🎯</span><div class="stat-val" id="statAcc">—</div><div class="stat-lbl">Accuracy</div></div>
   <div class="stat-card"><span class="stat-icon">🏆</span><div class="stat-val" id="statScore">—</div><div class="stat-lbl">Total Score</div></div>
 </div>
 
-<div class="games-section">
-  <div class="section-title">🎯 Choose a Game!</div>
-  <div class="games-grid">
-    <a href="/game/bubble" class="game-card bubble">
-      <span class="game-emoji">🫧</span>
-      <div class="game-badge">Bubble Pop</div>
-      <div class="game-title">Bubble Math!</div>
-      <div class="game-desc">Shoot bubbles and pop number groups that add up to the target. Watch out for bouncing balls!</div>
-      <div class="game-tags"><span class="game-tag">Addition</span><span class="game-tag">Aim & Shoot</span><span class="game-tag">Combos</span></div>
-      <div class="game-arrow">→</div>
-    </a>
-    <a href="/game/blaster" class="game-card blaster">
-      <span class="game-emoji">🚀</span>
-      <div class="game-badge">Space Blaster</div>
-      <div class="game-title">Math Blaster!</div>
-      <div class="game-desc">Aliens are coming! Solve the math equation and blast the correct answer before they reach your spaceship!</div>
-      <div class="game-tags"><span class="game-tag">Quick Math</span><span class="game-tag">Space</span><span class="game-tag">Waves</span></div>
-      <div class="game-arrow">→</div>
-    </a>
-    <a href="/game/sprint" class="game-card sprint">
-      <span class="game-emoji">🏎️</span>
-      <div class="game-badge">Race Game</div>
-      <div class="game-title">Math Sprint!</div>
-      <div class="game-desc">Race your car against computer cars! Answer math questions to zoom ahead. Wrong answer = slow down!</div>
-      <div class="game-tags"><span class="game-tag">Racing</span><span class="game-tag">Speed</span><span class="game-tag">Fun!</span></div>
-      <div class="game-arrow">→</div>
-    </a>
-    <a href="/game/boss" class="game-card boss">
-      <span class="game-emoji">🐉</span>
-      <div class="game-badge">Boss Battle</div>
-      <div class="game-title">Math Boss!</div>
-      <div class="game-desc">A scary math monster is attacking! Solve the number puzzles to fight back and defeat the boss!</div>
-      <div class="game-tags"><span class="game-tag">Battle</span><span class="game-tag">Strategy</span><span class="game-tag">Epic!</span></div>
-      <div class="game-arrow">→</div>
-    </a>
-  </div>
-</div>
-
-<div class="lb-mini">
-  <div class="section-title">🏆 Leaderboard</div>
+</section>
+<details class="lb-mini" id="sqLeaderboard">
+  <summary class="section-title">🏆 Leaderboard (optional)</summary>
   <div class="lb-card">
     <div id="lbList"><div style="text-align:center;color:rgba(255,255,255,.3);padding:20px">Loading...</div></div>
   </div>
-</div>
+</details>
 
 <script>
 const GRADE_AVATARS = {'⭐':'star','🚀':'rocket','🦄':'unicorn','🐉':'dragon','🧙':'wizard','🦊':'fox','🐼':'panda','🦁':'lion'};
-const avatar = '{{ avatar }}';
+const avatar = {{ avatar|tojson }};
 // Reverse lookup: find emoji from avatar string
 const emojiMap = Object.fromEntries(Object.entries(GRADE_AVATARS).map(([e,n])=>[n,e]));
 document.getElementById('heroAvatar').textContent = emojiMap[avatar] || '⭐';
@@ -199,17 +203,18 @@ async function loadLeaderboard(){
     const medals=['🥇','🥈','🥉'];
     const emojiByName={star:'⭐',rocket:'🚀',unicorn:'🦄',dragon:'🐉',wizard:'🧙',fox:'🦊',panda:'🐼',lion:'🦁'};
     const rankCls=['gold','silver','bronze'];
+    const safe=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     const renderRows=(rows,empty)=>rows.slice(0,8).map((r,i)=>`
       <div class="lb-item">
         <div class="lb-rank ${rankCls[i]||''}">${i<3?medals[i]:i+1}</div>
         <div class="lb-av">${emojiByName[r.avatar]||'⭐'}</div>
-        <div class="lb-name">${r.full_name||'—'} <span class="lb-grade">${r.grade||''}</span></div>
+        <div class="lb-name">${safe(r.full_name||'—')} <span class="lb-grade">${safe(r.grade||'')}</span></div>
         <div class="lb-score">${(r.total_score||0).toLocaleString()}</div>
         <div class="lb-stars">${'⭐'.repeat(Math.min(r.total_stars||0,5))}</div>
       </div>`).join('')||`<div style="text-align:center;color:rgba(255,255,255,.3);padding:16px">${empty}</div>`;
     document.getElementById('lbList').innerHTML=`
       <div class="lb-block">
-        <div class="lb-title">Your Grade Leaders <span>${d.grade||document.getElementById('gradeLabel').textContent}</span></div>
+        <div class="lb-title">Your Grade Leaders <span>${safe(d.grade||document.getElementById('gradeLabel').textContent)}</span></div>
         ${renderRows(gradeLb,'Be the first in your grade! 🌟')}
       </div>
       <div class="lb-block">
@@ -219,7 +224,7 @@ async function loadLeaderboard(){
   }catch(e){}
 }
 
-loadStats(); loadLeaderboard();
+loadStats(); document.getElementById('sqLeaderboard').addEventListener('toggle',e=>{if(e.target.open)loadLeaderboard();});
 </script>
 </body>
 </html>

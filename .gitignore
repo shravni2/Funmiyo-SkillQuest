@@ -18,3 +18,21 @@ tmp_*.py
 dist/
 build/
 *.egg-info/
+
+# Local student data, backups and secrets
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+.env
+.venv/
+.skillquest_backup/
+__pycache__/
+
+research/local_results/
+paper/*.aux
+paper/*.log
+paper/*.fls
+paper/*.fdb_latexmk
+*.rar
+*.zip
