@@ -7,6 +7,32 @@ from analytics.engine import AnalyticsEngine
 from analytics.learner_state import historical_profile, VERSION
 
 app = Flask(__name__)
+
+@app.before_request
+def enforce_request_origin():
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return None
+
+    if request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+        return jsonify({"success": False,
+                        "error": "Cross-site request rejected"}), 403
+
+    origin = request.headers.get("Origin")
+    expected = os.environ.get(
+        "SKILLQUEST_PUBLIC_ORIGIN",
+        request.host_url.rstrip("/")
+    ).rstrip("/")
+
+    if os.environ.get("SKILLQUEST_HTTPS") == "1":
+        if expected.startswith("http://"):
+            expected = "https://" + expected[7:]
+
+    if origin and origin != expected:
+        return jsonify({"success": False,
+                        "error": "Invalid request origin"}), 403
+
+    return None
+
 # SKILLQUEST_RESEARCH_UPDATE_2026
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
