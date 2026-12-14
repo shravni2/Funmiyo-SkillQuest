@@ -298,7 +298,7 @@ function fireAttack(){
     document.getElementById('hudCombo').textContent='x'+combo;
     document.getElementById('hudScore').textContent=score.toLocaleString();
     logAction({action_type:'attack',success:true,operator_used:bossOp,operand1:bossA,operand2:bossB,target_value:bossTarget,result_value:result,combo_count:combo,score_delta:dmg*combo*8,reaction_time:rt});
-    ai.record(true,rt);
+    ai.record(true,rt,bossOp);
     updateHpBars();
     if(bossHp<=0){skillquestStageTransition=true;clearInterval(bossAtkTimer);clearInterval(timerInterval);setTimeout(()=>{if(!gameActive)return;score+=800*(stage+1);if(stage+1>=BOSSES.length)endGame('win');else loadBoss(stage+1);},1600);return;}
     generateBossEq();generateNumGrid();clearSlots();rebuildComboRow();
@@ -307,7 +307,7 @@ function fireAttack(){
     shakeFrames=10;flashLbl(`❌ Wrong! The answer was ${bossTarget}. Try again! 😊`,'#ff6b35');
     playerHp=Math.max(0,playerHp-4);playerHitFlash=10;updateHpBars();
     logAction({action_type:'attack',success:false,operator_used:bossOp,target_value:bossTarget,result_value:result,reaction_time:rt});
-    ai.record(false,rt);
+    ai.record(false,rt,bossOp);
     if(playerHp<=0){endGame('dead');return;}
   }
   clearSlots();lastActionTime=Date.now();

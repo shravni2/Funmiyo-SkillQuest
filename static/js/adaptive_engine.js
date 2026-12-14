@@ -43,7 +43,7 @@ class AdaptiveEngine {
     } catch (e) { return null; }
   }
 
-  record(correct, reactionTime) {
+  record(correct, reactionTime, operator) {
     this.window.push({ correct, reactionTime, ts: Date.now() });
     if (this.window.length > this.windowSize) this.window.shift();
     if (reactionTime > 0 && reactionTime < 60) {
@@ -54,9 +54,49 @@ class AdaptiveEngine {
     if (correct) { this.consecutiveCorrect++; this.consecutiveWrong = 0; }
     else         { this.consecutiveWrong++;   this.consecutiveCorrect = 0; }
     if (this.mode !== 'adaptive') return null;
-    const result=this._evaluate();
+    const result=this.serverProfile?.learner_model==='skill-state-v1' ? this._skillEvaluate(correct,reactionTime,operator) : this._evaluate();
     if(typeof document!=='undefined')updateAdaptiveHUD(this.getCurrentSettings());
     return result;
+  }
+
+  _skillReset() {
+    this.skillStates = {};
+    this.skillRecent = {};
+    this.skillCooldown = 0;
+    const history = this.serverProfile?.skill_state || {};
+    for(const [k,v] of Object.entries(history)) {
+      if(v && Number.isFinite(v.a) && Number.isFinite(v.b) && v.a>=2 && v.b>=2 && Number.isInteger(v.n) && v.n>=0) this.skillStates[k]={...v};
+    }
+    const keys=this.gameType==='bubble'?['bubble']:(this.serverProfile?.ops||['+']);
+    // Start conservatively when the next operation is not yet known.
+    this.adaptiveLevel=Math.min(...keys.map(k=>this._skillRecommend(this.skillStates[k]||{a:2,b:2,n:0})));
+  }
+  _skillRecommend(s) {
+    const p=s.a/(s.a+s.b), sd=Math.sqrt(s.a*s.b/((s.a+s.b)**2*(s.a+s.b+1)));
+    const lower=p-.75*sd;
+    return s.n>=8 && lower>=.72?2:s.n>=4 && lower>=.50?1:0;
+  }
+  _skillEvaluate(correct, reactionTime, operator) {
+    const k=this.gameType==='bubble'?'bubble':operator;
+    if(!k || (k!=='bubble' && !(this.serverProfile?.ops||['+']).includes(k)))return null;
+    if(!this.skillStates)this._skillReset();
+    const s=this.skillStates[k]||{a:2,b:2,n:0};
+    const y=correct?1:0;
+    const next={a:2+(s.a-2)*.98+y,b:2+(s.b-2)*.98+1-y,n:s.n+1};
+    this.skillStates[k]=next;
+    const recent=this.skillRecent[k]||[]; recent.push({correct:!!correct,reactionTime}); if(recent.length>8)recent.shift();this.skillRecent[k]=recent;
+    this.skillCooldown=Math.max(0,this.skillCooldown-1);
+    if(recent.length<4||this.skillCooldown)return null;
+    const acc=recent.filter(x=>x.correct).length/recent.length;
+    const times=recent.filter(x=>x.correct&&Number.isFinite(x.reactionTime)&&x.reactionTime>0&&x.reactionTime<60).map(x=>x.reactionTime);
+    const before=this.adaptiveLevel;let reason=null;
+    if(acc<.45||(!recent.at(-1).correct&&!recent.at(-2).correct)){this.adaptiveLevel=Math.max(0,before-.5);reason='demote';}
+    else if(this._skillRecommend(next)>before&&acc>=.75&&times.length>=3&&times.reduce((a,b)=>a+b,0)/times.length<=this.responseBudget()){this.adaptiveLevel=Math.min(2,before+.5);reason='promote';}
+    if(before===this.adaptiveLevel)return null;
+    this.skillCooldown=3;
+    const settings=this.getCurrentSettings(),feedback=reason==='promote'?this._praise():this._encourage();
+    if(this.onLevelChange)this.onLevelChange(settings,reason,feedback);
+    return {settings,reason,feedback};
   }
 
   _evaluate() {
@@ -98,6 +138,7 @@ class AdaptiveEngine {
       this.adaptiveLevel = {easy:0, medium:1, hard:2}[this.serverProfile?.difficulty] ?? 0;
       this.window = []; this.reactionTimes = []; this.avgReactionTime = 8;
       this.consecutiveCorrect = 0; this.consecutiveWrong = 0;
+      if(this.serverProfile?.learner_model==='skill-state-v1')this._skillReset();
     }
     this.mode = m;
   }

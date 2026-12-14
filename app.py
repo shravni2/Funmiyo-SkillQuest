@@ -4,6 +4,7 @@ from functools import wraps
 import hmac, math, secrets
 from werkzeug.security import generate_password_hash, check_password_hash
 from analytics.engine import AnalyticsEngine
+from analytics.learner_state import historical_profile, VERSION
 
 app = Flask(__name__)
 # SKILLQUEST_RESEARCH_UPDATE_2026
@@ -434,6 +435,11 @@ def adaptive_settings():
         settings = AnalyticsEngine(DB_PATH).get_adaptive_settings(sid)
         base.update(settings)
         base['max_operators'] = [op for op in gc['ops'] if op in settings.get('max_operators',gc['ops'])] or gc['ops'][:1]
+        if os.environ.get('SKILLQUEST_LEARNER_V2') == '1':
+            conn = get_db()
+            try: base['skill_state'] = historical_profile(conn, sid, grade, gc['ops'])
+            finally: conn.close()
+            base['learner_model'] = VERSION
         return jsonify(base)
     except Exception:
         app.logger.exception('Adaptive profile lookup failed')

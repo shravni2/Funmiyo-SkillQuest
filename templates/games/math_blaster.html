@@ -197,7 +197,7 @@ function clearBar(){document.getElementById('eqShow').textContent='👾 Cleared!
 function handleAns(val,btn){
   if(!gameActive||betweenWaves||!currentEq||currentEq.pendingHit)return;
   totalShots++;const rt=(Date.now()-lastActionTime)/1000;lastActionTime=Date.now();
-  const correct=val===currentEq.answer;ai.record(correct,rt);
+  const correct=val===currentEq.answer;ai.record(correct,rt,currentEq.op);
   if(correct){
     correctShots++;streak++;if(streak>bestStreak)bestStreak=streak;
     const pts=100+(cfg.timeBonus||25)+(wave*8);score+=pts;
